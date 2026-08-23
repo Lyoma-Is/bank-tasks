@@ -30,6 +30,80 @@
 .quill-wrap .ql-editor .ql-table-wrap[data-align=left]{margin-left:0;margin-right:auto}
 .quill-wrap .ql-editor .ql-table-wrap .ql-table-del{position:absolute;top:-10px;right:-10px;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid #b91c1c;background:#fff;color:#b91c1c;font-weight:700;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .quill-wrap .ql-editor .ql-table-wrap .ql-table-del:hover{background:#b91c1c;color:#fff}
+/* Картинки в редакторе: ресайз */
+.quill-wrap .ql-editor img{
+  max-width:100%;
+  height:auto;
+  cursor:pointer;
+  display:inline-block;
+  vertical-align:middle;
+}
+.quill-wrap .ql-editor img.ql-img-selected{
+  outline:2px solid #2563eb;
+  outline-offset:2px;
+}
+.ql-img-resize-box{
+  position:absolute;
+  border:2px solid #2563eb;
+  box-sizing:border-box;
+  pointer-events:none;
+  z-index:20;
+}
+.ql-img-resize-handle{
+  position:absolute;
+  width:12px;
+  height:12px;
+  background:#2563eb;
+  border:2px solid #fff;
+  border-radius:2px;
+  box-shadow:0 1px 3px rgba(0,0,0,.25);
+  pointer-events:auto;
+  z-index:21;
+}
+.ql-img-resize-handle.nw{top:-6px;left:-6px;cursor:nwse-resize}
+.ql-img-resize-handle.ne{top:-6px;right:-6px;cursor:nesw-resize}
+.ql-img-resize-handle.sw{bottom:-6px;left:-6px;cursor:nesw-resize}
+.ql-img-resize-handle.se{bottom:-6px;right:-6px;cursor:nwse-resize}
+.ql-img-resize-toolbar{
+  position:absolute;
+  top:-36px;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:#1f2937;
+  color:#fff;
+  padding:4px 8px;
+  border-radius:6px;
+  font-size:12px;
+  white-space:nowrap;
+  pointer-events:auto;
+  z-index:22;
+  box-shadow:0 2px 8px rgba(0,0,0,.2);
+}
+.ql-img-resize-toolbar input{
+  width:56px;
+  padding:2px 4px;
+  border:none;
+  border-radius:4px;
+  font-size:12px;
+  text-align:center;
+}
+.ql-img-resize-toolbar button{
+  background:#374151;
+  color:#fff;
+  border:none;
+  border-radius:4px;
+  padding:3px 8px;
+  font-size:11px;
+  cursor:pointer;
+  font-weight:600;
+}
+.ql-img-resize-toolbar button:hover{background:#4b5563}
+.ql-img-resize-toolbar button.danger{background:#b91c1c}
+.ql-img-resize-toolbar button.danger:hover{background:#991b1b}
+.ql-img-resize-toolbar span{opacity:.85}
 .form-actions{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap}
 .btn{padding:10px 20px;border-radius:8px;font-weight:600;font-size:15px;cursor:pointer;border:none}
 .btn-primary{background:#2563eb;color:#fff}.btn-primary:hover{background:#1d4ed8}

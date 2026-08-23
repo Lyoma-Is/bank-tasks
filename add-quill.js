@@ -58,6 +58,193 @@
     }catch(e){ console.warn('size register', e); }
   }
 
+  /**
+   * Изменение размера картинок в Quill (клик → рамка + углы, drag / поле ширины).
+   * Сохраняет style.width (height:auto), чтобы размер попадал в HTML задания и решения.
+   */
+  function enableImageResize(quillInstance){
+    if(!quillInstance || !quillInstance.root) return;
+    const editor = quillInstance.root;
+    const container = editor.closest('.ql-container') || editor.parentElement;
+    if(!container) return;
+    if(container._imgResizeBound) return;
+    container._imgResizeBound = true;
+    if(getComputedStyle(container).position === 'static'){
+      container.style.position = 'relative';
+    }
+
+    let selectedImg = null;
+    let box = null;
+    let dragging = false;
+    let startX = 0, startW = 0, startH = 0, aspect = 1, corner = 'se';
+
+    function removeOverlay(){
+      if(box && box.parentNode) box.parentNode.removeChild(box);
+      box = null;
+      if(selectedImg) selectedImg.classList.remove('ql-img-selected');
+      selectedImg = null;
+      dragging = false;
+    }
+
+    function placeOverlay(){
+      if(!selectedImg || !selectedImg.parentNode){ removeOverlay(); return; }
+      const cRect = container.getBoundingClientRect();
+      const iRect = selectedImg.getBoundingClientRect();
+      if(!box){
+        box = document.createElement('div');
+        box.className = 'ql-img-resize-box';
+        ['nw','ne','sw','se'].forEach(function(c){
+          const h = document.createElement('div');
+          h.className = 'ql-img-resize-handle ' + c;
+          h.dataset.corner = c;
+          h.addEventListener('mousedown', onHandleDown);
+          h.addEventListener('touchstart', onHandleDown, {passive:false});
+          box.appendChild(h);
+        });
+        const tb = document.createElement('div');
+        tb.className = 'ql-img-resize-toolbar';
+        tb.innerHTML =
+          '<span>Ширина</span>' +
+          '<input type="number" min="40" max="2000" step="10" class="ql-img-w">' +
+          '<span>px</span>' +
+          '<button type="button" class="ql-img-apply">OK</button>' +
+          '<button type="button" class="ql-img-100">100%</button>' +
+          '<button type="button" class="danger ql-img-del">✕</button>';
+        tb.querySelector('.ql-img-apply').addEventListener('click', function(e){
+          e.preventDefault(); e.stopPropagation();
+          const inp = tb.querySelector('.ql-img-w');
+          let w = parseInt(inp.value, 10);
+          if(!Number.isFinite(w) || w < 40) w = 40;
+          if(w > 2000) w = 2000;
+          applyWidth(w);
+        });
+        tb.querySelector('.ql-img-100').addEventListener('click', function(e){
+          e.preventDefault(); e.stopPropagation();
+          selectedImg.style.width = '';
+          selectedImg.style.height = '';
+          selectedImg.removeAttribute('width');
+          selectedImg.removeAttribute('height');
+          placeOverlay();
+        });
+        tb.querySelector('.ql-img-del').addEventListener('click', function(e){
+          e.preventDefault(); e.stopPropagation();
+          const img = selectedImg;
+          removeOverlay();
+          if(img && img.parentNode) img.parentNode.removeChild(img);
+        });
+        tb.addEventListener('mousedown', function(e){ e.stopPropagation(); });
+        tb.addEventListener('click', function(e){ e.stopPropagation(); });
+        box.appendChild(tb);
+        container.appendChild(box);
+      }
+      const top = iRect.top - cRect.top + container.scrollTop;
+      const left = iRect.left - cRect.left + container.scrollLeft;
+      box.style.top = top + 'px';
+      box.style.left = left + 'px';
+      box.style.width = iRect.width + 'px';
+      box.style.height = iRect.height + 'px';
+      const inp = box.querySelector('.ql-img-w');
+      if(inp && document.activeElement !== inp){
+        inp.value = Math.round(iRect.width);
+      }
+    }
+
+    function applyWidth(w){
+      if(!selectedImg) return;
+      selectedImg.style.width = Math.round(w) + 'px';
+      selectedImg.style.height = 'auto';
+      selectedImg.removeAttribute('width');
+      selectedImg.removeAttribute('height');
+      placeOverlay();
+    }
+
+    function onHandleDown(e){
+      e.preventDefault();
+      e.stopPropagation();
+      if(!selectedImg) return;
+      const t = e.touches ? e.touches[0] : e;
+      dragging = true;
+      corner = e.currentTarget.dataset.corner || 'se';
+      startX = t.clientX;
+      startW = selectedImg.getBoundingClientRect().width;
+      startH = selectedImg.getBoundingClientRect().height;
+      aspect = startH > 0 ? startW / startH : 1;
+      document.addEventListener('mousemove', onDragMove);
+      document.addEventListener('mouseup', onDragEnd);
+      document.addEventListener('touchmove', onDragMove, {passive:false});
+      document.addEventListener('touchend', onDragEnd);
+    }
+
+    function onDragMove(e){
+      if(!dragging || !selectedImg) return;
+      e.preventDefault();
+      const t = e.touches ? e.touches[0] : e;
+      let dx = t.clientX - startX;
+      if(corner === 'nw' || corner === 'sw') dx = -dx;
+      let newW = Math.max(40, Math.min(2000, startW + dx));
+      applyWidth(newW);
+    }
+
+    function onDragEnd(){
+      dragging = false;
+      document.removeEventListener('mousemove', onDragMove);
+      document.removeEventListener('mouseup', onDragEnd);
+      document.removeEventListener('touchmove', onDragMove);
+      document.removeEventListener('touchend', onDragEnd);
+    }
+
+    function selectImg(img){
+      if(selectedImg === img){ placeOverlay(); return; }
+      removeOverlay();
+      selectedImg = img;
+      selectedImg.classList.add('ql-img-selected');
+      // если ширины ещё нет — зафиксировать текущую отображаемую
+      if(!selectedImg.style.width){
+        const w = Math.round(selectedImg.getBoundingClientRect().width);
+        if(w > 0) selectedImg.style.width = w + 'px';
+        selectedImg.style.height = 'auto';
+      }
+      placeOverlay();
+    }
+
+    editor.addEventListener('click', function(e){
+      const img = e.target && e.target.closest ? e.target.closest('img') : null;
+      if(img && editor.contains(img)){
+        e.preventDefault();
+        e.stopPropagation();
+        selectImg(img);
+      } else if(!e.target.closest || !e.target.closest('.ql-img-resize-box')){
+        removeOverlay();
+      }
+    });
+
+    // клик вне контейнера
+    document.addEventListener('mousedown', function(e){
+      if(!selectedImg) return;
+      if(container.contains(e.target) || (box && box.contains(e.target))) return;
+      removeOverlay();
+    });
+
+    // пересчёт позиции при скролле/ресайзе
+    container.addEventListener('scroll', function(){ if(selectedImg) placeOverlay(); });
+    window.addEventListener('resize', function(){ if(selectedImg) placeOverlay(); });
+
+    // после вставки картинки — выделить
+    quillInstance.on('text-change', function(delta){
+      try{
+        if(!delta || !delta.ops) return;
+        const hasImg = delta.ops.some(function(op){
+          return op.insert && typeof op.insert === 'object' && op.insert.image;
+        });
+        if(!hasImg) return;
+        setTimeout(function(){
+          const imgs = editor.querySelectorAll('img');
+          if(imgs.length) selectImg(imgs[imgs.length - 1]);
+        }, 30);
+      }catch(err){}
+    });
+  }
+
   function ensureTableBlot(){
     if(typeof Quill === 'undefined' || Quill.__tableBlotReady) return;
     try{
@@ -469,6 +656,7 @@
           e.stopPropagation();
         }
       }, true);
+      try { enableImageResize(quill); } catch(e){ console.warn('img resize', e); }
     }
 
     let bar=null;
@@ -503,6 +691,7 @@
             ]
           }
         });
+        try { enableImageResize(quillSolution); } catch(e){ console.warn('img resize sol', e); }
       } catch(e){ console.error('solution Quill', e); }
     }
   }
@@ -684,6 +873,7 @@
     const code=document.getElementById('taskCode').value.trim()||generateCode();
     const tmp=document.createElement('div'); tmp.innerHTML=quill.root.innerHTML;
     tmp.querySelectorAll('.ql-table-del').forEach(b=>b.remove());
+    tmp.querySelectorAll('img.ql-img-selected').forEach(img => img.classList.remove('ql-img-selected'));
     // Сохранить выравнивание таблицы в style (для банка и генерации)
     tmp.querySelectorAll('.ql-table-wrap').forEach(w => {
       const a = w.getAttribute('data-align') || 'left';
@@ -720,6 +910,7 @@
       const sTmp=document.createElement('div');
       sTmp.innerHTML=quillSolution.root.innerHTML;
       sTmp.querySelectorAll('.ql-table-del').forEach(b=>b.remove());
+      sTmp.querySelectorAll('img.ql-img-selected').forEach(img => img.classList.remove('ql-img-selected'));
       const plain=(quillSolution.getText()||'').trim();
       solutionHtml=plain?sTmp.innerHTML:'';
     }
