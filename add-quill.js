@@ -5,6 +5,7 @@
   let modalMode = 'insert';
   let editingId = null;
   let taskFiles = []; // {name, type, size, dataUrl}
+  let lastFocusedTableCell = null; // сохраняем ячейку при клике по тулбару (size/align)
   const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
   function formatFileSize(n){
@@ -277,14 +278,41 @@
           };
           node.querySelectorAll('td, th').forEach(cell => {
             cell.setAttribute('contenteditable','true');
-            cell.style.textAlign = 'center';
-            cell.style.verticalAlign = 'middle';
+            // не затираем сохранённое выравнивание/размер
+            if(!cell.style.textAlign) cell.style.textAlign = 'center';
+            if(!cell.style.verticalAlign) cell.style.verticalAlign = 'middle';
             cell.onmousedown = e => e.stopPropagation();
-            cell.onclick = e => { e.stopPropagation(); cell.focus(); };
+            cell.onfocus = function(){ lastFocusedTableCell = cell; };
+            cell.onclick = e => { e.stopPropagation(); lastFocusedTableCell = cell; cell.focus(); };
 
-            // Backspace/Delete — только содержимое ячейки, не всю таблицу
+            // Enter — новая строка внутри ячейки; Backspace/Delete — только содержимое ячейки
             cell.onkeydown = function(e) {
               e.stopPropagation();
+              if (e.key === 'Enter') {
+                // многострочный текст в ячейке (не выходим из таблицы)
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                try {
+                  if (document.execCommand) {
+                    document.execCommand('insertLineBreak');
+                  } else {
+                    const sel = window.getSelection();
+                    if (sel && sel.rangeCount) {
+                      const range = sel.getRangeAt(0);
+                      range.deleteContents();
+                      const br = document.createElement('br');
+                      range.insertNode(br);
+                      range.setStartAfter(br);
+                      range.collapse(true);
+                      sel.removeAllRanges();
+                      sel.addRange(range);
+                    }
+                  }
+                } catch (err) {
+                  cell.appendChild(document.createElement('br'));
+                }
+                return;
+              }
               if (e.key === 'Backspace' || e.key === 'Delete') {
                 // не даём событию уйти в Quill (иначе удалится embed-таблица)
                 e.stopImmediatePropagation();
@@ -304,11 +332,28 @@
             };
 
             // Вставка: текст или HTML-таблица → соответствующие ячейки
+            // Shift+вставка — весь текст (с переносами) в одну ячейку
             cell.onpaste = function(e) {
               e.stopPropagation();
               e.preventDefault();
               const cd = e.clipboardData || window.clipboardData;
               let matrix = null;
+              const rawText = cd.getData('text') || cd.getData('text/plain') || '';
+
+              // Shift+Paste → многострочный текст в текущую ячейку
+              if (e.shiftKey && rawText) {
+                const lines = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+                const html = lines.map(function(line) {
+                  return line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                }).join('<br>');
+                try {
+                  if (document.execCommand) document.execCommand('insertHTML', false, html || '<br>');
+                  else cell.innerHTML = html || '<br>';
+                } catch (err) {
+                  cell.innerHTML = html || '<br>';
+                }
+                return;
+              }
 
               // 1) HTML-таблица (копирование из таблицы)
               const html = cd.getData('text/html') || '';
@@ -318,7 +363,12 @@
                   const srcTable = doc.querySelector('table');
                   if (srcTable) {
                     matrix = [...srcTable.querySelectorAll('tr')].map(tr =>
-                      [...tr.querySelectorAll('td, th')].map(td => (td.textContent || '').trim())
+                      [...tr.querySelectorAll('td, th')].map(td => {
+                        // сохраняем переносы внутри ячейки источника
+                        const clone = td.cloneNode(true);
+                        clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+                        return (clone.textContent || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+                      })
                     );
                   }
                 } catch (err) {}
@@ -326,16 +376,17 @@
 
               // 2) обычный текст
               if (!matrix) {
-                const text = cd.getData('text') || cd.getData('text/plain') || '';
+                const text = rawText;
                 if (!text) return;
                 const lines = String(text).replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n');
                 // не отбрасываем пустые строки внутри блока — сохраняем структуру
                 while (lines.length && !lines[0].trim()) lines.shift();
                 while (lines.length && !lines[lines.length-1].trim()) lines.pop();
                 matrix = lines.map(line => {
-                  // табы или несколько пробелов — столбцы
+                  // табы — столбцы; иначе одна ячейка на строку (не режем по пробелам/запятым —
+                  // чтобы «много слов в строке» оставались в одной ячейке)
                   if (/\t/.test(line)) return line.split('\t').map(s => s.trim());
-                  return line.trim().split(/[\s,;]+/).filter(s => s.length > 0);
+                  return [line.trim()];
                 });
               }
 
@@ -346,6 +397,24 @@
                 const plain = (matrix[0] && matrix[0][0] != null) ? matrix[0][0] : '';
                 if (document.execCommand) document.execCommand('insertText', false, plain);
                 else cell.textContent = plain;
+                return;
+              }
+
+              // одна колонка и несколько строк без табов → в одну ячейку с <br>
+              // (если нужно разнести по строкам таблицы — копируйте с табами / из Excel)
+              const singleCol = matrix.every(row => !row || row.length <= 1);
+              const hasTabsOrTable = /\t/.test(rawText) || (html && /<table/i.test(html));
+              if (singleCol && !hasTabsOrTable && matrix.length > 1) {
+                const htmlLines = matrix.map(function(row) {
+                  const s = (row && row[0] != null) ? String(row[0]) : '';
+                  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                }).join('<br>');
+                try {
+                  if (document.execCommand) document.execCommand('insertHTML', false, htmlLines);
+                  else cell.innerHTML = htmlLines;
+                } catch (err2) {
+                  cell.innerHTML = htmlLines;
+                }
                 return;
               }
 
@@ -366,7 +435,14 @@
                 for (let c = 0; c < rowVals.length; c++) {
                   const td = cells[startC + c];
                   if (!td) break;
-                  td.textContent = rowVals[c] != null ? rowVals[c] : '';
+                  const val = rowVals[c] != null ? String(rowVals[c]) : '';
+                  if (val.indexOf('\n') >= 0) {
+                    td.innerHTML = val.split('\n').map(function(line) {
+                      return line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    }).join('<br>');
+                  } else {
+                    td.textContent = val;
+                  }
                 }
               }
             };
@@ -469,17 +545,67 @@
     }
   }
 
+  /** Размер шрифта: выделенный фрагмент в ячейке или вся ячейка */
+  function applyFontSizeInCell(cell, value){
+    if(!cell) return;
+    const size = value ? String(value) : '';
+    const sel = window.getSelection();
+    const hasRange = sel && sel.rangeCount && !sel.isCollapsed &&
+      cell.contains(sel.anchorNode) && cell.contains(sel.focusNode);
+
+    if(hasRange){
+      try{
+        const range = sel.getRangeAt(0);
+        // извлечь содержимое и обернуть в span с font-size
+        const frag = range.extractContents();
+        const span = document.createElement('span');
+        if(size) span.style.fontSize = size;
+        else span.style.fontSize = '';
+        span.appendChild(frag);
+        // если сброс размера — убрать вложенные font-size
+        if(!size){
+          span.querySelectorAll('[style*="font-size"]').forEach(function(el){
+            el.style.fontSize = '';
+            if(!el.getAttribute('style') || !el.getAttribute('style').trim()) el.removeAttribute('style');
+          });
+        }
+        range.insertNode(span);
+        // выделить вставленный span
+        sel.removeAllRanges();
+        const r2 = document.createRange();
+        r2.selectNodeContents(span);
+        sel.addRange(r2);
+        return;
+      }catch(err){
+        // fallback — размер всей ячейки
+      }
+    }
+    if(size) cell.style.fontSize = size;
+    else cell.style.fontSize = '';
+  }
+
   function findFocusedTableCell(){
     const sel = window.getSelection();
     if(sel && sel.anchorNode){
       const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
       if(el){
         const cell = el.closest && el.closest('td, th');
-        if(cell && cell.closest('.ql-table-wrap, .ql-editor table')) return cell;
+        if(cell && cell.closest('.ql-table-wrap, .ql-editor table')) {
+          lastFocusedTableCell = cell;
+          return cell;
+        }
       }
     }
     const active = document.activeElement;
-    if(active && (active.tagName === 'TD' || active.tagName === 'TH')) return active;
+    if(active && (active.tagName === 'TD' || active.tagName === 'TH')) {
+      lastFocusedTableCell = active;
+      return active;
+    }
+    // после клика по тулбару фокус уходит — используем последнюю ячейку
+    if(lastFocusedTableCell && lastFocusedTableCell.isConnected &&
+       lastFocusedTableCell.closest('.ql-table-wrap, .ql-editor table')){
+      return lastFocusedTableCell;
+    }
     return null;
   }
   function findFocusedTableWrap(){
@@ -594,25 +720,26 @@
             handlers:{
               size:function(value){
                 const cell = findFocusedTableCell();
-                const wrap = cell ? cell.closest('.ql-table-wrap') : findFocusedTableWrap();
-                if(wrap){
-                  // размер для всех ячеек таблицы
-                  wrap.querySelectorAll('td, th').forEach(td => {
-                    if(value) td.style.fontSize = value;
-                    else td.style.fontSize = '';
-                  });
+                if(cell){
+                  // размер только для текущей ячейки или выделенного фрагмента в ней
+                  applyFontSizeInCell(cell, value || '');
+                  try { cell.focus(); } catch(e){}
                   return;
                 }
+                // обычный текст задания — размер выделенного фрагмента
                 this.quill.format('size', value || false);
               },
               align:function(value){
-                const wrap=findFocusedTableWrap();
-                if(wrap) setTableAlign(wrap, value);
                 const cell = findFocusedTableCell();
-                if(cell && value){
-                  cell.style.textAlign = value || 'center';
+                if(cell){
+                  // выравнивание текста в ячейке: слева / по центру / справа
+                  const a = (!value || value === false || value === 'false') ? 'left' : String(value);
+                  cell.style.textAlign = a;
+                  try { cell.focus(); } catch(e){}
+                  return;
                 }
-                this.quill.format('align', value||false);
+                // вне таблицы — выравнивание абзаца
+                this.quill.format('align', value || false);
               },
               table:function(){ openTableModal('insert'); },
               'table-paint':function(){
@@ -656,6 +783,13 @@
           e.stopPropagation();
         }
       }, true);
+      // клик вне таблицы — сбрасываем «активную» ячейку (кроме тулбара)
+      quill.root.addEventListener('mousedown', function(e){
+        const t = e.target;
+        if(t && t.closest && t.closest('td, th')) return;
+        // не сбрасываем сразу при клике по тулбару — тулбар вне root
+        lastFocusedTableCell = null;
+      });
       try { enableImageResize(quill); } catch(e){ console.warn('img resize', e); }
     }
 
@@ -679,16 +813,23 @@
           theme: 'snow',
           placeholder: 'Ход решения, пояснения…',
           modules: {
-            toolbar: [
-              ['bold', 'italic', 'underline'],
-              [{ script: 'sub' }, { script: 'super' }],
-              [{ list: 'ordered' }, { list: 'bullet' }],
-              [{ size: ['14px','15px','16px','17px','18px','19px','20px','21px','22px','23px','24px','25px','26px','27px','28px','29px','30px','31px','32px','33px','34px','35px','36px','37px','38px','39px','40px'] }],
-              [{ align: [] }],
-              [{ color: [] }, { background: [] }],
-              ['link', 'image'],
-              ['clean']
-            ]
+            toolbar: {
+              container: [
+                ['bold', 'italic', 'underline'],
+                [{ script: 'sub' }, { script: 'super' }],
+                [{ list: 'ordered' }, { list: 'bullet' }],
+                [{ size: ['14px','15px','16px','17px','18px','19px','20px','21px','22px','23px','24px','25px','26px','27px','28px','29px','30px','31px','32px','33px','34px','35px','36px','37px','38px','39px','40px'] }],
+                [{ align: [] }],
+                [{ color: [] }, { background: [] }],
+                ['link', 'image'],
+                ['clean']
+              ],
+              handlers: {
+                size: function(value){
+                  this.quill.format('size', value || false);
+                }
+              }
+            }
           }
         });
         try { enableImageResize(quillSolution); } catch(e){ console.warn('img resize sol', e); }

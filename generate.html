@@ -51,11 +51,17 @@
 .variant-card .task-text table {
   border-collapse: collapse;
   margin: 8px 0;
+  max-width: 100%;
 }
 .variant-card .task-text td,
 .variant-card .task-text th {
   border: 1px solid #000;
   padding: 4px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  vertical-align: middle;
+  text-align: center;
 }
 .variant-answer-wrap {
   display: flex;
