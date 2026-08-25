@@ -544,8 +544,48 @@ button,
   transform: scale(1.06);
   color: #fff;
 }
+
+/* Кнопка «Наверх» — справа внизу, рядом с контейнером, как «Изменить» */
+.scroll-top-btn {
+  position: fixed;
+  right: max(16px, calc((100vw - 900px) / 2 - 56px));
+  bottom: 20px;
+  z-index: 200;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  padding: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-family: inherit;
+  line-height: 1;
+  color: #1d4ed8;
+  background: rgba(239, 246, 255, 0.85);
+  border: 1px solid #bfdbfe;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s, visibility 0.2s, background 0.15s, transform 0.15s;
+}
+.scroll-top-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.scroll-top-btn:hover {
+  background: #dbeafe;
+  transform: translateY(-2px);
+}
+@media (max-width: 960px) {
+  .scroll-top-btn {
+    right: 16px;
+  }
+}
 @media print {
-  .profile-fab { display: none !important; }
+  .profile-fab,
+  .scroll-top-btn { display: none !important; }
 }
 
 /* Выравнивание текста и таблиц из Quill (банк + генерация) */

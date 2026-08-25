@@ -796,6 +796,7 @@
               [{list:'ordered'},{list:'bullet'}],
               [{indent:'-1'},{indent:'+1'}],
               [{align:[]}],
+              ['valign-top','valign-middle','valign-bottom'],
               ['blockquote','code-block'],
               [{color:[]},{background:[]}],
               ['link','image','table','table-paint','table-delete'],
@@ -814,12 +815,31 @@
               align:function(value){
                 const cell = restoreTableCellSelection() || findFocusedTableCell();
                 if(cell){
+                  // горизонталь: слева / центр / справа
                   const a = (!value || value === false || value === 'false') ? 'left' : String(value);
                   cell.style.textAlign = a;
                   try { cell.focus(); } catch(e){}
                   return;
                 }
                 this.quill.format('align', value || false);
+              },
+              'valign-top':function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(!cell){ alert('Кликните по ячейке таблицы'); return; }
+                cell.style.verticalAlign = 'top';
+                try { cell.focus(); } catch(e){}
+              },
+              'valign-middle':function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(!cell){ alert('Кликните по ячейке таблицы'); return; }
+                cell.style.verticalAlign = 'middle';
+                try { cell.focus(); } catch(e){}
+              },
+              'valign-bottom':function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(!cell){ alert('Кликните по ячейке таблицы'); return; }
+                cell.style.verticalAlign = 'bottom';
+                try { cell.focus(); } catch(e){}
               },
               bold:function(){
                 const cell = restoreTableCellSelection() || findFocusedTableCell();
@@ -912,8 +932,20 @@
     }
     if(!bar) bar=document.querySelector('.ql-toolbar');
     if(bar){
-      [['.ql-table','▦','Вставить таблицу'],['.ql-table-paint','🎨','Заливка'],['.ql-table-delete','🗑','Удалить таблицу']].forEach(([sel,icon,title])=>{
-        bar.querySelectorAll(sel).forEach(n=>{ n.setAttribute('title',title); n.innerHTML=icon; n.style.fontSize='14px'; });
+      [
+        ['.ql-table','▦','Вставить таблицу'],
+        ['.ql-table-paint','🎨','Заливка'],
+        ['.ql-table-delete','🗑','Удалить таблицу'],
+        ['.ql-valign-top','⤒','Ячейка: текст сверху'],
+        ['.ql-valign-middle','⇅','Ячейка: текст по центру (вертикаль)'],
+        ['.ql-valign-bottom','⤓','Ячейка: текст снизу']
+      ].forEach(function(item){
+        var sel=item[0], icon=item[1], title=item[2];
+        bar.querySelectorAll(sel).forEach(function(n){
+          n.setAttribute('title', title);
+          n.innerHTML = icon;
+          n.style.fontSize = '14px';
+        });
       });
       // Сохраняем выделение в ячейке до клика по тулбару (иначе bold/size не видят selection)
       bar.addEventListener('mousedown', function(e){
@@ -923,7 +955,7 @@
         if(!btn) return;
         saveTableCellSelection();
         // не забираем фокус у ячейки сразу — execCommand сработает после restore
-        if(t.closest('.ql-bold, .ql-italic, .ql-underline, .ql-strike, .ql-size, .ql-align')){
+        if(t.closest('.ql-bold, .ql-italic, .ql-underline, .ql-strike, .ql-size, .ql-align, .ql-valign-top, .ql-valign-middle, .ql-valign-bottom')){
           e.preventDefault();
         }
       }, true);
