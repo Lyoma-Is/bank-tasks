@@ -38,7 +38,9 @@ function getTypeNames() {
 function getTypeName(number, task) {
     const names = getTypeNames();
     const n = (typeof resolveNumber === 'function') ? resolveNumber(number) : number;
-    return names[String(n)] || names[n] || names[String(number)] || names[number] || '';
+    const raw = String(number == null ? '' : number).trim().replace(',', '.');
+    const key = (typeof typeKey === 'function') ? typeKey(n != null && n !== '' ? n : raw) : raw.replace(/[.#$\[\]]/g, '_');
+    return names[String(n)] || names[n] || names[raw] || names[String(number)] || names[number] || names[key] || '';
 }
 
 function getNumberMap() {
@@ -326,7 +328,7 @@ function renderTasks(filtered) {
                 if (!task.files || !task.files.length) return '';
                 const items = task.files.map(f => {
                     const name = escapeHtml(f.name || 'файл');
-                    const url = f.dataUrl || '';
+                    const url = f.dataUrl || f.url || '';
                     if (!url) return `<li>${name}</li>`;
                     const isImg = (f.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(f.name || '');
                     if (isImg) {

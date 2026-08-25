@@ -739,11 +739,11 @@ window.MathJax = {
     const files = (t.files && t.files.length)
       ? '<div class="task-files"><div class="task-files-label">Файлы</div><ul>' + t.files.map(f => {
           const name = escapeHtml(f.name || 'файл');
-          const url = f.dataUrl || '';
+          const url = f.dataUrl || f.url || '';
           if (!url) return '<li>' + name + '</li>';
           const isImg = (f.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(f.name || '');
-          if (isImg) return '<li class="task-file-img"><img src="' + url + '" alt="' + name + '"><span>' + name + '</span></li>';
-          return '<li>' + name + '</li>';
+          if (isImg) return '<li class="task-file-img"><a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="' + name + '"></a><span>' + name + '</span></li>';
+          return '<li><a href="' + url + '" target="_blank" rel="noopener" download="' + name + '">' + name + '</a></li>';
         }).join('') + '</ul></div>'
       : '';
     const slot = t._slotLabel || String(t.number);

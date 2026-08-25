@@ -545,6 +545,42 @@
     }
   }
 
+  // Сохранённое выделение в ячейке (фокус уходит на тулбар)
+  let savedTableCellRange = null;
+
+  function saveTableCellSelection(){
+    const cell = findFocusedTableCell();
+    const sel = window.getSelection();
+    if(cell && sel && sel.rangeCount && cell.contains(sel.anchorNode)){
+      try {
+        savedTableCellRange = {
+          cell: cell,
+          range: sel.getRangeAt(0).cloneRange()
+        };
+        lastFocusedTableCell = cell;
+        return;
+      } catch(e){}
+    }
+    if(lastFocusedTableCell && lastFocusedTableCell.isConnected){
+      savedTableCellRange = { cell: lastFocusedTableCell, range: null };
+    }
+  }
+
+  function restoreTableCellSelection(){
+    if(!savedTableCellRange || !savedTableCellRange.cell || !savedTableCellRange.cell.isConnected) return null;
+    const cell = savedTableCellRange.cell;
+    try { cell.focus(); } catch(e){}
+    const sel = window.getSelection();
+    if(savedTableCellRange.range && sel){
+      try {
+        sel.removeAllRanges();
+        sel.addRange(savedTableCellRange.range);
+      } catch(e){}
+    }
+    lastFocusedTableCell = cell;
+    return cell;
+  }
+
   /** Размер шрифта: выделенный фрагмент в ячейке или вся ячейка */
   function applyFontSizeInCell(cell, value){
     if(!cell) return;
@@ -582,6 +618,54 @@
     }
     if(size) cell.style.fontSize = size;
     else cell.style.fontSize = '';
+  }
+
+  /**
+   * Полужирный / курсив / подчёркивание / зачёркивание в ячейке таблицы.
+   * command: 'bold' | 'italic' | 'underline' | 'strikeThrough'
+   */
+  function applyInlineFormatInCell(cell, command){
+    if(!cell || !command) return;
+    try { cell.focus(); } catch(e){}
+    const sel = window.getSelection();
+    // если нет выделения внутри ячейки — выделяем всё содержимое
+    const inCell = sel && sel.rangeCount && cell.contains(sel.anchorNode);
+    if(!inCell || (sel && sel.isCollapsed)){
+      try {
+        const r = document.createRange();
+        r.selectNodeContents(cell);
+        if(sel){
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      } catch(e){}
+    }
+    try {
+      document.execCommand(command, false, null);
+    } catch(err){
+      // fallback: обернуть выделение в тег
+      try {
+        const s = window.getSelection();
+        if(!s || !s.rangeCount) return;
+        const range = s.getRangeAt(0);
+        if(!cell.contains(range.commonAncestorContainer)) return;
+        let tag = 'strong';
+        if(command === 'italic') tag = 'em';
+        else if(command === 'underline') tag = 'u';
+        else if(command === 'strikeThrough') tag = 's';
+        const frag = range.extractContents();
+        const el = document.createElement(tag);
+        el.appendChild(frag);
+        range.insertNode(el);
+      } catch(e2){}
+    }
+    // обновить сохранённое выделение
+    try {
+      const s2 = window.getSelection();
+      if(s2 && s2.rangeCount && cell.contains(s2.anchorNode)){
+        savedTableCellRange = { cell: cell, range: s2.getRangeAt(0).cloneRange() };
+      }
+    } catch(e){}
   }
 
   function findFocusedTableCell(){
@@ -719,27 +803,55 @@
             ],
             handlers:{
               size:function(value){
-                const cell = findFocusedTableCell();
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
                 if(cell){
-                  // размер только для текущей ячейки или выделенного фрагмента в ней
                   applyFontSizeInCell(cell, value || '');
                   try { cell.focus(); } catch(e){}
                   return;
                 }
-                // обычный текст задания — размер выделенного фрагмента
                 this.quill.format('size', value || false);
               },
               align:function(value){
-                const cell = findFocusedTableCell();
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
                 if(cell){
-                  // выравнивание текста в ячейке: слева / по центру / справа
                   const a = (!value || value === false || value === 'false') ? 'left' : String(value);
                   cell.style.textAlign = a;
                   try { cell.focus(); } catch(e){}
                   return;
                 }
-                // вне таблицы — выравнивание абзаца
                 this.quill.format('align', value || false);
+              },
+              bold:function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(cell){
+                  applyInlineFormatInCell(cell, 'bold');
+                  return;
+                }
+                this.quill.format('bold', !this.quill.getFormat().bold);
+              },
+              italic:function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(cell){
+                  applyInlineFormatInCell(cell, 'italic');
+                  return;
+                }
+                this.quill.format('italic', !this.quill.getFormat().italic);
+              },
+              underline:function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(cell){
+                  applyInlineFormatInCell(cell, 'underline');
+                  return;
+                }
+                this.quill.format('underline', !this.quill.getFormat().underline);
+              },
+              strike:function(){
+                const cell = restoreTableCellSelection() || findFocusedTableCell();
+                if(cell){
+                  applyInlineFormatInCell(cell, 'strikeThrough');
+                  return;
+                }
+                this.quill.format('strike', !this.quill.getFormat().strike);
               },
               table:function(){ openTableModal('insert'); },
               'table-paint':function(){
@@ -803,6 +915,18 @@
       [['.ql-table','▦','Вставить таблицу'],['.ql-table-paint','🎨','Заливка'],['.ql-table-delete','🗑','Удалить таблицу']].forEach(([sel,icon,title])=>{
         bar.querySelectorAll(sel).forEach(n=>{ n.setAttribute('title',title); n.innerHTML=icon; n.style.fontSize='14px'; });
       });
+      // Сохраняем выделение в ячейке до клика по тулбару (иначе bold/size не видят selection)
+      bar.addEventListener('mousedown', function(e){
+        const t = e.target;
+        if(!t) return;
+        const btn = t.closest && t.closest('button, .ql-picker, .ql-picker-label, .ql-picker-item');
+        if(!btn) return;
+        saveTableCellSelection();
+        // не забираем фокус у ячейки сразу — execCommand сработает после restore
+        if(t.closest('.ql-bold, .ql-italic, .ql-underline, .ql-strike, .ql-size, .ql-align')){
+          e.preventDefault();
+        }
+      }, true);
     }
     // Quill для решения
     const solEl = document.getElementById('solutionEditor');
@@ -924,14 +1048,22 @@
     const nameEl = document.getElementById('taskTypeName');
     if (numEl && nameEl && !numEl._typeNameBound) {
       numEl._typeNameBound = true;
+      function lookupTypeName(val) {
+        const key = String(val || '').trim().replace(',', '.');
+        if (typeNames[key]) return typeNames[key];
+        if (typeNames[val]) return typeNames[val];
+        if (typeof typeKey === 'function' && typeNames[typeKey(key)]) return typeNames[typeKey(key)];
+        const enc = key.replace(/[.#$\[\]]/g, '_');
+        if (typeNames[enc]) return typeNames[enc];
+        return '';
+      }
       numEl.addEventListener('change', function () {
-        const key = String(numEl.value || '').trim().replace(',', '.');
-        if (typeNames[key]) nameEl.value = typeNames[key];
-        else if (typeNames[numEl.value]) nameEl.value = typeNames[numEl.value];
+        const found = lookupTypeName(numEl.value);
+        if (found) nameEl.value = found;
       });
       numEl.addEventListener('input', function () {
-        const key = String(numEl.value || '').trim().replace(',', '.');
-        if (typeNames[key]) nameEl.value = typeNames[key];
+        const found = lookupTypeName(numEl.value);
+        if (found) nameEl.value = found;
       });
     }
   }
@@ -1157,7 +1289,9 @@
       try {
         if(typeof dbFetchTypeNames==='function'){
           const names = await dbFetchTypeNames();
-          tn = names[String(task.number)] || '';
+          const raw = String(task.number == null ? '' : task.number).trim().replace(',', '.');
+          const enc = (typeof typeKey === 'function') ? typeKey(raw) : raw.replace(/[.#$\[\]]/g, '_');
+          tn = names[raw] || names[String(task.number)] || names[enc] || '';
         }
       } catch(e){}
       typeNameEl.value = tn;

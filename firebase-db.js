@@ -97,6 +97,61 @@ function safeIdKey(id) {
   return String(id || makeId()).replace(/[.#$\[\]]/g, '_');
 }
 
+/**
+ * Ключ для type_names / number_map / deleted_seqs.
+ * Firebase не допускает «.» в ключе: 13.1 → 13_1, 13.2 → 13_2.
+ */
+function typeKey(number) {
+  return String(number == null ? '' : number)
+    .trim()
+    .replace(',', '.')
+    .replace(/[.#$\[\]]/g, '_');
+}
+
+/** Обратно: 13_1 → 13.1 (только шаблон цифры_цифры) */
+function typeKeyDecode(key) {
+  const s = String(key == null ? '' : key).trim();
+  const m = s.match(/^(\d+)_(\d+)$/);
+  if (m) return m[1] + '.' + m[2];
+  return s;
+}
+
+/**
+ * Разворачивает вложенные type_names (если раньше сохранили 13.1 как 13 → 1)
+ * и отдаёт map с ключами и «13.1», и «13_1».
+ */
+function flattenTypeNameTree(val, prefix, map) {
+  if (!val || typeof val !== 'object') return;
+  Object.keys(val).forEach(function (k) {
+    const v = val[k];
+    const path = prefix ? String(prefix) + '.' + k : k;
+    if (v != null && typeof v === 'object' && !Array.isArray(v)) {
+      // вложенный узел из-за точки в ключе, либо { name: "..." }
+      if (typeof v.name === 'string' && Object.keys(v).length <= 2) {
+        const name = v.name;
+        if (name) {
+          map[path] = name;
+          map[typeKey(path)] = name;
+          map[String(k)] = map[String(k)] || name;
+        }
+      } else {
+        flattenTypeNameTree(v, path, map);
+      }
+    } else {
+      const name = v == null ? '' : String(v);
+      if (name) {
+        map[path] = name;
+        map[typeKey(path)] = name;
+        // также «человеческий» вид 13.1
+        const decoded = typeKeyDecode(path);
+        if (decoded !== path) map[decoded] = name;
+        const decodedK = typeKeyDecode(k);
+        if (decodedK !== k) map[decodedK] = name;
+      }
+    }
+  });
+}
+
 // ---------- tasks ----------
 async function dbFetchTasks() {
   const db = getFirebaseDb();
@@ -182,13 +237,21 @@ async function dbFetchTypeNames() {
     const snap = await db.ref(examPrefix() + '/type_names').once('value');
     const val = snap.val() || {};
     const map = {};
-    Object.keys(val).forEach(k => {
-      map[String(k)] = typeof val[k] === 'string' ? val[k] : (val[k].name || '');
-    });
+    flattenTypeNameTree(val, '', map);
     return map;
   }
   try {
-    return JSON.parse(localStorage.getItem(LS.typeNames) || '{}');
+    const raw = JSON.parse(localStorage.getItem(LS.typeNames) || '{}');
+    const map = {};
+    Object.keys(raw).forEach(function (k) {
+      const name = raw[k];
+      if (!name) return;
+      map[k] = name;
+      map[typeKey(k)] = name;
+      const dec = typeKeyDecode(k);
+      if (dec !== k) map[dec] = name;
+    });
+    return map;
   } catch {
     return {};
   }
@@ -196,44 +259,75 @@ async function dbFetchTypeNames() {
 
 async function dbSaveTypeName(number, name) {
   const db = getFirebaseDb();
-  const n = String(number);
+  // безопасный ключ: 13.1 → 13_1
+  const n = typeKey(number);
+  if (!n) return false;
   if (db) {
     if (name && String(name).trim()) {
       await db.ref(examPrefix() + '/type_names/' + n).set(String(name).trim());
     } else {
       await db.ref(examPrefix() + '/type_names/' + n).remove();
+      // на всякий случай убрать старый «сломанный» вложенный путь 13/1
+      const raw = String(number == null ? '' : number).trim().replace(',', '.');
+      if (/^\d+\.\d+$/.test(raw)) {
+        try {
+          await db.ref(examPrefix() + '/type_names/' + raw).remove();
+        } catch (e) {}
+      }
     }
     return true;
   }
   const names = JSON.parse(localStorage.getItem(LS.typeNames) || '{}');
-  if (name && String(name).trim()) names[n] = String(name).trim();
-  else delete names[n];
+  const human = String(number == null ? '' : number).trim().replace(',', '.');
+  if (name && String(name).trim()) {
+    names[n] = String(name).trim();
+    if (human && human !== n) names[human] = String(name).trim();
+  } else {
+    delete names[n];
+    if (human) delete names[human];
+  }
   localStorage.setItem(LS.typeNames, JSON.stringify(names));
   return true;
 }
 
 async function dbMoveTypeName(oldNum, newNum, newName) {
   const db = getFirebaseDb();
-  const o = String(oldNum);
-  const n = String(newNum);
+  const o = typeKey(oldNum);
+  const n = typeKey(newNum);
   if (db) {
     let name = newName;
     if (name == null || !String(name).trim()) {
       const snap = await db.ref(examPrefix() + '/type_names/' + o).once('value');
       name = snap.val() || '';
       if (name && typeof name === 'object') name = name.name || '';
+      // fallback: старый вложенный путь
+      if (!name) {
+        const raw = String(oldNum == null ? '' : oldNum).trim().replace(',', '.');
+        if (/^\d+\.\d+$/.test(raw)) {
+          const snap2 = await db.ref(examPrefix() + '/type_names/' + raw).once('value');
+          let v = snap2.val();
+          if (v && typeof v === 'object') v = v.name || '';
+          name = v || '';
+        }
+      }
     }
-    if (o !== n) await db.ref(examPrefix() + '/type_names/' + o).remove();
-    if (name && String(name).trim()) {
+    if (o && o !== n) await db.ref(examPrefix() + '/type_names/' + o).remove();
+    if (name && String(name).trim() && n) {
       await db.ref(examPrefix() + '/type_names/' + n).set(String(name).trim());
     }
     return true;
   }
   const names = JSON.parse(localStorage.getItem(LS.typeNames) || '{}');
-  const oldName = names[o] || '';
-  if (o !== n) delete names[o];
+  const humanOld = String(oldNum == null ? '' : oldNum).trim().replace(',', '.');
+  const humanNew = String(newNum == null ? '' : newNum).trim().replace(',', '.');
+  const oldName = names[o] || names[humanOld] || '';
+  if (o && o !== n) delete names[o];
+  if (humanOld && humanOld !== humanNew) delete names[humanOld];
   const finalName = (newName != null && String(newName).trim()) ? String(newName).trim() : oldName;
-  if (finalName) names[n] = finalName;
+  if (finalName) {
+    if (n) names[n] = finalName;
+    if (humanNew) names[humanNew] = finalName;
+  }
   localStorage.setItem(LS.typeNames, JSON.stringify(names));
   return true;
 }
@@ -257,26 +351,34 @@ async function dbFetchNumberMap() {
 
 async function dbSaveNumberMapEntry(oldNum, newNum) {
   const db = getFirebaseDb();
+  const keyOld = typeKey(oldNum);
+  // значение может быть дробным номером — храним строкой, если не целое
+  const storeNew = (function () {
+    const s = String(newNum == null ? '' : newNum).trim().replace(',', '.');
+    if (/^\d+\.\d+$/.test(s) || /^\d+-\d+$/.test(s)) return s;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : s;
+  })();
   if (db) {
     const snap = await db.ref(examPrefix() + '/number_map').once('value');
     const val = snap.val() || {};
     const updates = {};
     Object.keys(val).forEach(k => {
-      if (Number(val[k]) === Number(oldNum)) {
-        updates[examPrefix() + '/number_map/' + k] = Number(newNum);
+      if (String(val[k]) === String(oldNum) || Number(val[k]) === Number(oldNum)) {
+        updates[examPrefix() + '/number_map/' + k] = storeNew;
       }
     });
-    if (Number(oldNum) !== Number(newNum)) {
-      updates[examPrefix() + '/number_map/' + String(oldNum)] = Number(newNum);
+    if (String(oldNum) !== String(newNum) && keyOld) {
+      updates[examPrefix() + '/number_map/' + keyOld] = storeNew;
     }
     if (Object.keys(updates).length) await db.ref().update(updates);
     return true;
   }
   const map = JSON.parse(localStorage.getItem(LS.numberMap) || '{}');
   Object.keys(map).forEach(k => {
-    if (Number(map[k]) === Number(oldNum)) map[k] = Number(newNum);
+    if (String(map[k]) === String(oldNum) || Number(map[k]) === Number(oldNum)) map[k] = storeNew;
   });
-  if (Number(oldNum) !== Number(newNum)) map[String(oldNum)] = Number(newNum);
+  if (String(oldNum) !== String(newNum) && keyOld) map[keyOld] = storeNew;
   localStorage.setItem(LS.numberMap, JSON.stringify(map));
   return true;
 }

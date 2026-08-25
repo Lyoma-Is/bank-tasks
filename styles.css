@@ -612,6 +612,26 @@ button,
   text-align: center;
   vertical-align: middle;
 }
+.task-text .ql-table-wrap td b,
+.task-text .ql-table-wrap td strong,
+.task-text .ql-table-wrap th b,
+.task-text .ql-table-wrap th strong,
+.variant-card .task-text .ql-table-wrap td b,
+.variant-card .task-text .ql-table-wrap td strong,
+.variant-card .task-text .ql-table-wrap th b,
+.variant-card .task-text .ql-table-wrap th strong {
+  font-weight: 700;
+}
+.task-text .ql-table-wrap td i,
+.task-text .ql-table-wrap td em,
+.task-text .ql-table-wrap th i,
+.task-text .ql-table-wrap th em {
+  font-style: italic;
+}
+.task-text .ql-table-wrap td u,
+.task-text .ql-table-wrap th u {
+  text-decoration: underline;
+}
 .task-text .ql-table-del {
   display: none !important;
 }
