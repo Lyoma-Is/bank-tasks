@@ -1444,38 +1444,59 @@ window.MathJax = {
     const variant = [];
     const missing = [];
     const usedIds = new Set();
-    // слот → уже выбранное задание из диапазона (чтобы 19,20,21 = одно)
-    const slotTask = {};
+    /**
+     * ЕГЭ 19–21 (и другие диапазоны): связка сохраняется.
+     * Одна «волна» 19→20→21 = одно задание из банка.
+     * Следующая волна (практика: снова 19,20,21) = другое задание связки.
+     */
+    let activeRange = null; // { task, remaining: Set<string> }
 
     slots.forEach((slot, slotIndex) => {
       const key = normNum(slot);
-      // ЕГЭ 19-21: одно задание на диапазон (не для ОГЭ-практики с повторами)
-      if (exam === 'ege' && slotTask[key]) {
-        const t = slotTask[key];
+
+      // Продолжение текущей связки (20 и 21 после выбранного 19–21)
+      if (exam === 'ege' && activeRange && activeRange.remaining.has(key)) {
+        const t = activeRange.task;
+        activeRange.remaining.delete(key);
+        if (!activeRange.remaining.size) activeRange = null;
         const part = extractSlotText(t.text, key);
-        variant.push({ ...t, text: part, _slotLabel: key });
+        variant.push({ ...t, text: part, _slotLabel: key, _slotIndex: slotIndex });
         return;
       }
 
-      let arr = candidatesForSlot(key).filter(t => !usedIds.has(t.id));
-      if (!arr.length) arr = candidatesForSlot(key); // повтор допустим, если заданий мало
+      // Новый слот — не из «хвоста» прошлой связки (новая волна или другой номер)
+      if (exam === 'ege' && activeRange && !activeRange.remaining.has(key)) {
+        activeRange = null;
+      }
+
+      let arr = candidatesForSlot(key).filter(t => t && t.id && !usedIds.has(t.id));
+      if (!arr.length) arr = candidatesForSlot(key);
       if (!arr.length) {
         missing.push(key);
         variant.push({ _missing: true, _slotLabel: key, number: key, seq: '', text: '', code: '' });
         return;
       }
+
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
       const t = pickRandom(arr);
       if (t && t.id) usedIds.add(t.id);
 
+      // Открыть связку: остальные номера диапазона ждут это же задание
       if (exam === 'ege') {
         const covered = expandRangeKey(normNum(t.number));
         if (covered && covered.length > 1) {
-          covered.forEach(n => { slotTask[String(n)] = t; });
+          const rem = new Set(covered.map(String));
+          rem.delete(key);
+          activeRange = rem.size ? { task: t, remaining: rem } : null;
+        } else {
+          activeRange = null;
         }
       }
 
       const part = extractSlotText(t.text, key);
-      // уникальная метка для повторяющихся типов в практике: 1, 1, 1...
       variant.push({ ...t, text: part, _slotLabel: key, _slotIndex: slotIndex });
     });
 
