@@ -75,10 +75,11 @@
   </div>
   <div class="admin-card">
     <h1>Вход администратора</h1>
+    <p class="hint">Рекомендуется вход по <strong>email и паролю</strong> из Firebase Authentication. Логин RTDB не даёт права записи при строгих правилах БД.</p>
     <div id="adminStatus"></div>
     <div id="loginForm">
       <div id="loginError" class="admin-error"></div>
-      <input type="text" id="login" autocomplete="username" required placeholder="логин">
+      <input type="text" id="login" autocomplete="username" required placeholder="email@… или логин">
       <input type="password" id="password" autocomplete="current-password" required placeholder="пароль">
       <div class="admin-actions">
         <button type="button" class="btn-bank" id="btnLogin">Войти</button>
@@ -87,6 +88,7 @@
     </div>
     <div id="loggedIn" style="display:none">
       <p class="admin-ok">Вы вошли как администратор.</p>
+      <p class="hint" style="margin-top:8px">Для записи в базу нужен вход через <strong>email Firebase Auth</strong> (не только логин RTDB).</p>
       <div class="admin-actions">
         <a href="bank.html" class="btn-bank" id="goBank">Банк заданий</a>
         <button type="button" class="btn-bank" id="btnLogout" style="background:#b91c1c">Выйти</button>
@@ -102,12 +104,25 @@
 <script>
 (function(){
   const params = new URLSearchParams(location.search);
-  const next = params.get('next') || 'bank.html';
+  /** Только относительные страницы сайта — защита от open redirect */
+  function safeNext(raw) {
+    var n = String(raw || '').trim();
+    if (!n) return 'bank.html';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(n) || n.indexOf('//') === 0 || n.indexOf('\\') >= 0) return 'bank.html';
+    if (n.charAt(0) === '/') return 'bank.html';
+    if (n.indexOf('..') >= 0) return 'bank.html';
+    if (!/^[a-zA-Z0-9._-]+\.html(\?.*)?$/.test(n) && !/^[a-zA-Z0-9._-]+\.html$/.test(n.split('?')[0])) {
+      // allow page.html or page.html?query
+      if (!/^[\w.-]+\.html(\?[^\s]*)?$/.test(n)) return 'bank.html';
+    }
+    return n;
+  }
+  const next = safeNext(params.get('next'));
 
   function showLoggedIn() {
     document.getElementById('loginForm').style.display = 'none';
     document.getElementById('loggedIn').style.display = 'block';
-    document.getElementById('goBank').href = next.indexOf('add.html') >= 0 || next.indexOf('bank') >= 0 ? next : 'bank.html';
+    document.getElementById('goBank').href = next;
   }
   function showLogin() {
     document.getElementById('loginForm').style.display = 'block';

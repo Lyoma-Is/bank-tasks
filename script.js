@@ -175,8 +175,40 @@ function isHtml(str) {
 
 function escapeHtml(str) {
     const div = document.createElement("div");
-    div.textContent = str;
+    div.textContent = str == null ? '' : String(str);
     return div.innerHTML;
+}
+
+/** Убрать скрипты и опасные атрибуты из HTML заданий (XSS) */
+function sanitizeHtml(html) {
+    if (html == null || html === '') return '';
+    const s = String(html);
+    const doc = document.implementation.createHTMLDocument('');
+    doc.body.innerHTML = s;
+    doc.body.querySelectorAll('script, iframe, object, embed, link[rel="import"]').forEach(function (el) {
+        el.remove();
+    });
+    doc.body.querySelectorAll('*').forEach(function (el) {
+        [...el.attributes].forEach(function (attr) {
+            const n = attr.name.toLowerCase();
+            const v = String(attr.value || '');
+            if (n.startsWith('on') || n === 'srcdoc') {
+                el.removeAttribute(attr.name);
+                return;
+            }
+            if ((n === 'href' || n === 'src' || n === 'xlink:href') && /^\s*javascript:/i.test(v)) {
+                el.removeAttribute(attr.name);
+            }
+        });
+    });
+    return doc.body.innerHTML;
+}
+
+function safeUrl(url) {
+    const u = String(url || '').trim();
+    if (!u) return '';
+    if (/^\s*javascript:/i.test(u) || /^\s*data:\s*text\/html/i.test(u)) return '';
+    return u;
 }
 
 window.editTask = function (id, seq) {
@@ -274,7 +306,7 @@ function renderTasks(filtered) {
         if (hasTextAnswer || hasTableAnswer || hasSolution) {
             let content = "";
             if (hasSolution) {
-                const solHtml = isHtml(task.solution) ? task.solution : escapeHtml(task.solution);
+                const solHtml = isHtml(task.solution) ? sanitizeHtml(task.solution) : escapeHtml(task.solution);
                 content += `<div class="solution-block"><div class="solution-label">Решение</div><div class="solution-body">${solHtml}</div></div>`;
             }
             if (hasTableAnswer) {
@@ -302,8 +334,8 @@ function renderTasks(filtered) {
             ? `<span class="task-code code-${codeColor}">Номер: ${task.code}</span>`
             : "";
 
-        const textContent = isHtml(task.text) ? task.text : escapeHtml(task.text);
-        const safeId = String(task.id || "").replace(/'/g, "\\'");
+        const textContent = isHtml(task.text) ? sanitizeHtml(task.text) : escapeHtml(task.text);
+        const safeId = String(task.id || "").replace(/\\/g, "").replace(/'/g, "").replace(/"/g, "").replace(/</g, "");
 
         card.innerHTML = `
             <div class="task-header">
@@ -328,13 +360,13 @@ function renderTasks(filtered) {
                 if (!task.files || !task.files.length) return '';
                 const items = task.files.map(f => {
                     const name = escapeHtml(f.name || 'файл');
-                    const url = f.dataUrl || f.url || '';
+                    const url = safeUrl(f.dataUrl || f.url || '');
                     if (!url) return `<li>${name}</li>`;
                     const isImg = (f.type || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(f.name || '');
                     if (isImg) {
-                        return `<li class="task-file-img"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}"></a><span>${name}</span></li>`;
+                        return `<li class="task-file-img"><a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="${name}"></a><span>${name}</span></li>`;
                     }
-                    return `<li><a href="${url}" target="_blank" rel="noopener" download="${name}">${name}</a></li>`;
+                    return `<li><a href="${url}" target="_blank" rel="noopener noreferrer" download="${name}">${name}</a></li>`;
                 }).join('');
                 return `<div class="task-files"><div class="task-files-label">Файлы</div><ul>${items}</ul></div>`;
             })()}

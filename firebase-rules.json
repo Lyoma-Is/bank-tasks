@@ -1,1 +1,79 @@
-{"rules":{".read":true,".write":true}}
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "admin": {
+      "uid": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === data.val()"
+      },
+      "login": {
+        ".read": false,
+        ".write": "auth != null"
+      },
+      "password": {
+        ".read": false,
+        ".write": "auth != null"
+      },
+      "$other": {
+        ".read": false,
+        ".write": "auth != null"
+      }
+    },
+
+    "oge": {
+      "tasks": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "sectors": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "type_names": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "number_map": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "deleted_seqs": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "uploadedFiles": {
+        ".read": true,
+        ".write": "auth != null"
+      }
+    },
+
+    "ege": {
+      "tasks": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "sectors": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "type_names": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "number_map": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "deleted_seqs": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "uploadedFiles": {
+        ".read": true,
+        ".write": "auth != null"
+      }
+    }
+  }
+}
