@@ -75,11 +75,10 @@
   </div>
   <div class="admin-card">
     <h1>Вход администратора</h1>
-    <p class="hint">Рекомендуется вход по <strong>email и паролю</strong> из Firebase Authentication. Логин RTDB не даёт права записи при строгих правилах БД.</p>
     <div id="adminStatus"></div>
     <div id="loginForm">
       <div id="loginError" class="admin-error"></div>
-      <input type="text" id="login" autocomplete="username" required placeholder="email@… или логин">
+      <input type="text" id="login" autocomplete="username" required placeholder="логин">
       <input type="password" id="password" autocomplete="current-password" required placeholder="пароль">
       <div class="admin-actions">
         <button type="button" class="btn-bank" id="btnLogin">Войти</button>
@@ -88,7 +87,6 @@
     </div>
     <div id="loggedIn" style="display:none">
       <p class="admin-ok">Вы вошли как администратор.</p>
-      <p class="hint" style="margin-top:8px">Для записи в базу нужен вход через <strong>email Firebase Auth</strong> (не только логин RTDB).</p>
       <div class="admin-actions">
         <a href="bank.html" class="btn-bank" id="goBank">Банк заданий</a>
         <button type="button" class="btn-bank" id="btnLogout" style="background:#b91c1c">Выйти</button>
