@@ -1657,8 +1657,7 @@ window.MathJax = {
   /**
    * Баллы ЕГЭ информатика:
    * 1–25: 1 балл
-   * 26: 2 балла (оба числа), 1 балл (одно число)
-   * 27: 2 балла (все 4), 1 балл (хотя бы одно верное в 1-й или 2-й строке)
+   * 26 и 27: 2 балла (оба числа), 1 балл (одно число) — одинаковая проверка
    */
   function scoreSlot(slot, userVal, spec) {
     const slotStr = String(slot);
@@ -1718,7 +1717,8 @@ window.MathJax = {
     const empty = isAnswerEmpty(userVal);
     if (empty) return { status: null, points: 0, maxPoints: (n === 26 || n === 27) ? 2 : 1 };
 
-    if (n === 26) {
+    // 26 и 27: одинаковая логика — 2 балла (оба числа), 1 балл (одно число)
+    if (n === 26 || n === 27) {
       const correctToks = correctTokensFromSpec(spec).slice(0, 2);
       const userToks = flattenTokens(userVal);
       let hit = 0;
@@ -1737,45 +1737,6 @@ window.MathJax = {
       const maxPoints = 2;
       if (hit >= 2) return { status: true, points: 2, maxPoints };
       if (hit === 1) return { status: 'partial', points: 1, maxPoints };
-      return { status: false, points: 0, maxPoints };
-    }
-
-    if (n === 27) {
-      const correctToks = correctTokensFromSpec(spec).slice(0, 4);
-      let userMatrix;
-      if (Array.isArray(userVal) && userVal.length && Array.isArray(userVal[0])) {
-        userMatrix = userVal;
-      } else {
-        const toks = flattenTokens(userVal);
-        userMatrix = [toks.slice(0, 2), toks.slice(2, 4)];
-      }
-      // эталон: 2 строки по 2 числа
-      let refMatrix;
-      if (spec.kind === 'table' && Array.isArray(spec.ref) && Array.isArray(spec.ref[0])) {
-        refMatrix = spec.ref;
-      } else {
-        const ct = correctToks;
-        refMatrix = [ct.slice(0, 2), ct.slice(2, 4)];
-      }
-
-      function rowHits(uRow, rRow) {
-        let h = 0;
-        const rr = Array.isArray(rRow) ? rRow : [rRow];
-        const ur = Array.isArray(uRow) ? uRow : [uRow];
-        for (let i = 0; i < rr.length; i++) {
-          if (ur[i] != null && answersEqual(ur[i], rr[i])) h++;
-        }
-        return h;
-      }
-
-      const h0 = rowHits(userMatrix[0] || [], refMatrix[0] || []);
-      const h1 = rowHits(userMatrix[1] || [], refMatrix[1] || []);
-      const totalHit = h0 + h1;
-      const need = (refMatrix[0] || []).length + (refMatrix[1] || []).length;
-      const maxPoints = 2;
-      if (need > 0 && totalHit >= need) return { status: true, points: 2, maxPoints };
-      // один балл: хотя бы одно верное в 1-й ИЛИ во 2-й строке
-      if (h0 >= 1 || h1 >= 1) return { status: 'partial', points: 1, maxPoints };
       return { status: false, points: 0, maxPoints };
     }
 
