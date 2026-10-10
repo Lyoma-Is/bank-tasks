@@ -83,6 +83,26 @@
   background:#fee2e2; color:#b91c1c; border:none; padding:8px 12px;
   border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;
 }
+.sector-text-view {
+  grid-column:1 / -1; text-align:center; font-size:1.35rem; font-weight:700;
+  color:#111827; margin:12px 0 4px; white-space:pre-wrap; word-break:break-word;
+}
+.sector-text-input {
+  flex:1; min-width:0; padding:8px 12px; border:1px dashed #d1d5db; border-radius:8px;
+  font-size:1.05rem; font-weight:700; text-align:center; background:#f9fafb;
+  box-sizing:border-box; color:#111827; font-family:inherit;
+}
+.sector-text-input:focus {
+  outline:none; border-color:#2563eb; background:#fff; box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+.btn-move-sm {
+  background:#f3f4f6; color:#374151; border:1px solid #d1d5db; padding:8px 10px;
+  border-radius:8px; font-weight:700; font-size:13px; cursor:pointer;
+}
+.btn-move-sm:hover:not(:disabled) { background:#e5e7eb; }
+.btn-move-sm:disabled { opacity:.35; cursor:default; }
+.move-col { display:flex; flex-direction:column; gap:4px; justify-content:center; }
+.move-col .btn-move-sm { padding:2px 9px; line-height:1.2; }
 .btn-edit-sm {
   background:#e0e7ff; color:#3730a3; border:none; padding:8px 12px;
   border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;
@@ -223,6 +243,17 @@
     };
   }
 
+  /** Переставить вариант или текст внутри сектора вверх (-1) / вниз (+1) */
+  async function moveItem(sector, id, dir) {
+    const arr = sector.variants || [];
+    const i = arr.findIndex(x => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    await dbSaveSector(sector);
+    await loadSectors();
+  }
+
   function renderSectors() {
     const box = document.getElementById('sectorsList');
     box.innerHTML = '';
@@ -235,23 +266,43 @@
         : '<h2 class="sector-title-view">' + escapeHtml(sector.title || 'Сектор') + '</h2>';
 
       let variantsHtml = '';
+      const items = sector.variants || [];
       if (isAdmin()) {
         variantsHtml = '<div class="variants-list">';
-        (sector.variants || []).forEach(v => {
+        items.forEach((v, i) => {
+          const vid = escapeAttr(v.id);
+          const mv =
+            '<div class="move-col">' +
+              '<button type="button" class="btn-move-sm" data-move-up="' + vid + '" title="Выше"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+              '<button type="button" class="btn-move-sm" data-move-down="' + vid + '" title="Ниже"' + (i === items.length - 1 ? ' disabled' : '') + '>▼</button>' +
+            '</div>';
+          if (v.type === 'text') {
+            variantsHtml += '<div class="variant-row">' + mv +
+              '<input type="text" class="sector-text-input" data-text-item="' + vid + '" value="' + escapeAttr(v.text || '') + '" placeholder="Текст, например: Варианты за 2026/2027 учебный год">' +
+              '<button type="button" class="btn-danger-sm" data-del-item="' + vid + '">Удалить</button>' +
+            '</div>';
+            return;
+          }
           const nums = (v.numbers || []).filter(Boolean).join(', ');
-          variantsHtml += '<div class="variant-row">' +
-            '<button type="button" class="variant-btn" data-open-variant="' + escapeAttr(v.id) + '">' +
+          variantsHtml += '<div class="variant-row">' + mv +
+            '<button type="button" class="variant-btn" data-open-variant="' + vid + '">' +
               '<span class="v-name">' + escapeHtml(v.name || 'Вариант') + '</span>' +
               '<span class="v-nums">№ ' + escapeHtml(nums || '—') + '</span>' +
             '</button>' +
-            '<button type="button" class="btn-edit-sm" data-edit-variant="' + escapeAttr(v.id) + '">Изменить</button>' +
-            '<button type="button" class="btn-danger-sm" data-del-variant="' + escapeAttr(v.id) + '">Удалить</button>' +
+            '<button type="button" class="btn-edit-sm" data-edit-variant="' + vid + '">Изменить</button>' +
+            '<button type="button" class="btn-danger-sm" data-del-variant="' + vid + '">Удалить</button>' +
           '</div>';
         });
         variantsHtml += '</div>';
       } else {
         variantsHtml = '<div class="variants-grid">';
-        (sector.variants || []).forEach(v => {
+        items.forEach(v => {
+          if (v.type === 'text') {
+            if (String(v.text || '').trim()) {
+              variantsHtml += '<div class="sector-text-view">' + escapeHtml(v.text) + '</div>';
+            }
+            return;
+          }
           variantsHtml +=
             '<button type="button" class="variant-btn" data-open-variant="' + escapeAttr(v.id) + '">' +
               '<span class="v-name">' + escapeHtml(v.name || 'Вариант') + '</span>' +
@@ -263,7 +314,8 @@
       card.innerHTML =
         titleHtml +
         '<div class="sector-actions">' +
-          (isAdmin() ? '<button type="button" class="btn-bank" data-add-variant style="background:#7c3aed">Добавить вариант</button>' : '') +
+          (isAdmin() ? '<button type="button" class="btn-bank" data-add-variant style="background:#7c3aed">Добавить вариант</button>' +
+            '<button type="button" class="btn-bank" data-add-text style="background:#0369a1">Добавить текст</button>' : '') +
         '</div>' +
         '<div class="variant-form" data-form hidden></div>' +
         variantsHtml +
@@ -284,6 +336,43 @@
       if (btnAddVar) {
         btnAddVar.addEventListener('click', () => showVariantForm(formBox, sector, null));
       }
+
+      const btnAddText = card.querySelector('[data-add-text]');
+      if (btnAddText) {
+        btnAddText.addEventListener('click', async () => {
+          if (!sector.variants) sector.variants = [];
+          sector.variants.push({ id: uid(), type: 'text', text: '' });
+          await dbSaveSector(sector);
+          await loadSectors();
+        });
+      }
+
+      card.querySelectorAll('[data-text-item]').forEach(inp => {
+        inp.addEventListener('change', async () => {
+          const id = inp.getAttribute('data-text-item');
+          const it = (sector.variants || []).find(x => x.id === id);
+          if (!it) return;
+          it.text = inp.value.trim();
+          await dbSaveSector(sector);
+        });
+      });
+
+      card.querySelectorAll('[data-del-item]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Удалить текст?')) return;
+          const id = btn.getAttribute('data-del-item');
+          sector.variants = (sector.variants || []).filter(x => x.id !== id);
+          await dbSaveSector(sector);
+          await loadSectors();
+        });
+      });
+
+      card.querySelectorAll('[data-move-up]').forEach(btn => {
+        btn.addEventListener('click', () => moveItem(sector, btn.getAttribute('data-move-up'), -1));
+      });
+      card.querySelectorAll('[data-move-down]').forEach(btn => {
+        btn.addEventListener('click', () => moveItem(sector, btn.getAttribute('data-move-down'), 1));
+      });
 
       card.querySelectorAll('[data-open-variant]').forEach(btn => {
         btn.addEventListener('click', () => {

@@ -561,8 +561,10 @@
         return;
       } catch(e){}
     }
-    if(lastFocusedTableCell && lastFocusedTableCell.isConnected){
-      savedTableCellRange = { cell: lastFocusedTableCell, range: null };
+    if(cell && cell.isConnected){
+      savedTableCellRange = { cell: cell, range: null };
+    } else {
+      savedTableCellRange = null;
     }
   }
 
@@ -680,6 +682,8 @@
         }
       }
     }
+    // курсор/выделение в обычном тексте (вне таблицы) — ячейку не подставляем
+    if(quill && quill.root && sel && sel.anchorNode && quill.root.contains(sel.anchorNode)) return null;
     const active = document.activeElement;
     if(active && (active.tagName === 'TD' || active.tagName === 'TH')) {
       lastFocusedTableCell = active;
@@ -722,6 +726,90 @@
     if(a==='center'){ wrap.style.marginLeft='auto'; wrap.style.marginRight='auto'; }
     else if(a==='right'){ wrap.style.marginLeft='auto'; wrap.style.marginRight='0'; }
     else { wrap.style.marginLeft='0'; wrap.style.marginRight='auto'; }
+  }
+
+  // ===== Выделение всей таблицы: размер / выравнивание для всех ячеек =====
+  let selectedTableWrap = null;
+  let toolbarTableCell = null; // ячейка, которая была активна в момент клика по кнопке тулбара
+  (function injectTableSelStyle(){
+    if(document.getElementById('tblSelStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'tblSelStyle';
+    st.textContent =
+      '.ql-table-wrap.tbl-selected{outline:2px solid #2563eb;outline-offset:2px;background:rgba(37,99,235,.06)}' +
+      '.ql-toolbar .ql-table-select.ql-active{background:#dbeafe;border-radius:4px}' +
+      '.ql-toolbar .ql-size .ql-picker-label.tbl-mixed::before{content:"разный" !important}';
+    document.head.appendChild(st);
+  })();
+  function updateTableSelButton(){
+    document.querySelectorAll('.ql-table-select').forEach(function(b){
+      b.classList.toggle('ql-active', !!selectedTableWrap);
+    });
+    updateTableSizeInfo();
+  }
+  function clearTableSelection(){
+    if(selectedTableWrap) selectedTableWrap.classList.remove('tbl-selected');
+    selectedTableWrap = null;
+    updateTableSelButton();
+  }
+  function getSelectedTable(){
+    if(selectedTableWrap && selectedTableWrap.isConnected) return selectedTableWrap;
+    selectedTableWrap = null;
+    return null;
+  }
+  function tableCellsOf(wrap){
+    return wrap ? [...wrap.querySelectorAll('td, th')] : [];
+  }
+  function clearInnerFontSize(cell){
+    cell.querySelectorAll('[style*="font-size"]').forEach(function(el){
+      el.style.fontSize = '';
+      if(!(el.getAttribute('style') || '').trim()) el.removeAttribute('style');
+    });
+    cell.querySelectorAll('font[size]').forEach(function(f){ f.removeAttribute('size'); });
+  }
+  function applyFontSizeToTable(wrap, size){
+    tableCellsOf(wrap).forEach(function(cell){
+      clearInnerFontSize(cell);
+      cell.style.fontSize = size || '';
+    });
+    updateTableSizeInfo();
+  }
+  // ----- Список размеров показывает размер шрифта таблицы (как для обычного текста) -----
+  function currentTableForInfo(){
+    const sel = getSelectedTable();
+    if(sel) return sel;
+    const s = window.getSelection();
+    if(s && s.anchorNode){
+      const el = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+      const cell = el && el.closest ? el.closest('td, th') : null;
+      if(cell) return cell.closest('.ql-table-wrap');
+    }
+    return null;
+  }
+  function updateTableSizeInfo(){
+    // после собственного обновления тулбара Quill
+    setTimeout(function(){
+      const ed = document.getElementById('editor');
+      const tb = ed && ed.parentElement ? ed.parentElement.querySelector('.ql-toolbar') : null;
+      const label = tb ? tb.querySelector('.ql-size .ql-picker-label') : null;
+      if(!label) return;
+      const wrap = currentTableForInfo();
+      if(!wrap){ label.classList.remove('tbl-mixed'); return; }
+      const set = new Set();
+      tableCellsOf(wrap).forEach(function(cell){
+        set.add(Math.round(parseFloat(getComputedStyle(cell).fontSize) || 0));
+        cell.querySelectorAll('[style*="font-size"]').forEach(function(el){
+          set.add(Math.round(parseFloat(getComputedStyle(el).fontSize) || 0));
+        });
+      });
+      const sizes = [...set].filter(Boolean);
+      if(sizes.length === 1){
+        label.classList.remove('tbl-mixed');
+        label.setAttribute('data-value', Math.max(14, Math.min(40, sizes[0])) + 'px');
+      } else if(sizes.length > 1){
+        label.classList.add('tbl-mixed');
+      }
+    }, 0);
   }
 
   const tableModal=document.getElementById('tableModal');
@@ -800,10 +888,16 @@
               ['blockquote','code-block'],
               [{color:[]},{background:[]}],
               ['link','image','table','table-paint','table-delete'],
+              ['table-select'],
               ['clean']
             ],
             handlers:{
               size:function(value){
+                const selTable = getSelectedTable();
+                if(selTable){
+                  applyFontSizeToTable(selTable, value || '');
+                  return;
+                }
                 const cell = restoreTableCellSelection() || findFocusedTableCell();
                 if(cell){
                   applyFontSizeInCell(cell, value || '');
@@ -874,6 +968,17 @@
                 this.quill.format('strike', !this.quill.getFormat().strike);
               },
               table:function(){ openTableModal('insert'); },
+              'table-select':function(){
+                if(getSelectedTable()){ clearTableSelection(); toolbarTableCell = null; return; }
+                const cell = toolbarTableCell || findFocusedTableCell();
+                toolbarTableCell = null;
+                const wrap = cell && cell.closest ? cell.closest('.ql-table-wrap') : null;
+                if(!wrap){ alert('Сначала кликните по ячейке нужной таблицы'); return; }
+                selectedTableWrap = wrap;
+                wrap.classList.add('tbl-selected');
+                updateTableSelButton();
+              },
+
               'table-paint':function(){
                 if(!findFocusedTableWrap()){ alert('Сначала кликните по ячейке таблицы'); return; }
                 openTableModal('paint');
@@ -908,6 +1013,8 @@
     }
 
     if (quill && quill.root) {
+      // любой клик внутри редактора снимает выделение всей таблицы
+      quill.root.addEventListener('mousedown', clearTableSelection, true);
       quill.root.addEventListener('keydown', function(e) {
         if (e.key !== 'Backspace' && e.key !== 'Delete') return;
         const t = e.target;
@@ -936,6 +1043,8 @@
         ['.ql-table','▦','Вставить таблицу'],
         ['.ql-table-paint','🎨','Заливка'],
         ['.ql-table-delete','🗑','Удалить таблицу'],
+        ['.ql-table-select','⬚','Выделить всю таблицу (размер и выравнивание — для всех ячеек)'],
+
         ['.ql-valign-top','⤒','Ячейка: текст сверху'],
         ['.ql-valign-middle','⇅','Ячейка: текст по центру (вертикаль)'],
         ['.ql-valign-bottom','⤓','Ячейка: текст снизу']
@@ -947,6 +1056,8 @@
           n.style.fontSize = '14px';
         });
       });
+      updateTableSizeInfo();
+      document.addEventListener('selectionchange', updateTableSizeInfo);
       // Сохраняем выделение в ячейке до клика по тулбару (иначе bold/size не видят selection)
       bar.addEventListener('mousedown', function(e){
         const t = e.target;
@@ -954,6 +1065,9 @@
         const btn = t.closest && t.closest('button, .ql-picker, .ql-picker-label, .ql-picker-item');
         if(!btn) return;
         saveTableCellSelection();
+        if(t.closest('.ql-table-select')){
+          toolbarTableCell = findFocusedTableCell();
+        }
         // не забираем фокус у ячейки сразу — execCommand сработает после restore
         if(t.closest('.ql-bold, .ql-italic, .ql-underline, .ql-strike, .ql-size, .ql-align, .ql-valign-top, .ql-valign-middle, .ql-valign-bottom')){
           e.preventDefault();
@@ -1178,6 +1292,7 @@
     const code=document.getElementById('taskCode').value.trim()||generateCode();
     const tmp=document.createElement('div'); tmp.innerHTML=quill.root.innerHTML;
     tmp.querySelectorAll('.ql-table-del').forEach(b=>b.remove());
+    tmp.querySelectorAll('.tbl-selected').forEach(w=>w.classList.remove('tbl-selected'));
     tmp.querySelectorAll('img.ql-img-selected').forEach(img => img.classList.remove('ql-img-selected'));
     // Сохранить выравнивание таблицы в style (для банка и генерации)
     tmp.querySelectorAll('.ql-table-wrap').forEach(w => {

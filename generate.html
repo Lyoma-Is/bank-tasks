@@ -941,7 +941,10 @@ window.MathJax = {
   }
 
   function tokenizeLine(line) {
-    return String(line || '').trim().split(/[\s,;]+/).filter(Boolean);
+    const t = String(line || '').trim();
+    // «АГ | ГА» — варианты верного ответа, не режем на отдельные ячейки
+    if (t.indexOf('|') >= 0) return t ? [t] : [];
+    return t.split(/[\s,;]+/).filter(Boolean);
   }
 
   function isMultiNumberLine(line) {
@@ -1561,8 +1564,12 @@ window.MathJax = {
       .toLowerCase();
   }
 
+  /** Эталон может содержать варианты через « | »: «АГ | ГА» — верен любой из них */
   function answersEqual(a, b) {
-    return normalizeAnswerToken(a) === normalizeAnswerToken(b);
+    const ua = normalizeAnswerToken(a);
+    const alts = String(b == null ? '' : b).split('|').map(normalizeAnswerToken)
+      .filter((x, i, arr) => x !== '' || arr.length === 1);
+    return alts.some(alt => alt === ua);
   }
 
   function formatUserAnswer(val) {
@@ -1719,20 +1726,31 @@ window.MathJax = {
 
     // 26 и 27: одинаковая логика — 2 балла (оба числа), 1 балл (одно число)
     if (n === 26 || n === 27) {
-      const correctToks = correctTokensFromSpec(spec).slice(0, 2);
       const userToks = flattenTokens(userVal);
-      let hit = 0;
-      // по позициям: 1-е и 2-е число
-      for (let i = 0; i < correctToks.length; i++) {
-        if (userToks[i] != null && answersEqual(userToks[i], correctToks[i])) hit++;
+      function countHits(correctToks) {
+        let h = 0;
+        // по позициям: 1-е и 2-е число
+        for (let i = 0; i < correctToks.length; i++) {
+          if (userToks[i] != null && answersEqual(userToks[i], correctToks[i])) h++;
+        }
+        // если порядок свободный — fallback: сколько совпало среди множества
+        if (h === 0 && correctToks.length) {
+          const used = new Set();
+          correctToks.forEach(ct => {
+            const idx = userToks.findIndex((ut, j) => !used.has(j) && answersEqual(ut, ct));
+            if (idx >= 0) { used.add(idx); h++; }
+          });
+        }
+        return h;
       }
-      // если порядок свободный — fallback: сколько совпало среди множества
-      if (hit === 0 && correctToks.length) {
-        const used = new Set();
-        correctToks.forEach(ct => {
-          const idx = userToks.findIndex((ut, j) => !used.has(j) && answersEqual(ut, ct));
-          if (idx >= 0) { used.add(idx); hit++; }
+      // варианты эталона через « | » (например «5 10 | 10 5») — берём лучший
+      let hit = 0;
+      if (spec && spec.kind === 'text' && String(spec.ref == null ? '' : spec.ref).indexOf('|') >= 0) {
+        String(spec.ref).split('|').map(x => x.trim()).filter(Boolean).forEach(alt => {
+          hit = Math.max(hit, countHits(flattenTokens(alt).slice(0, 2)));
         });
+      } else {
+        hit = countHits(correctTokensFromSpec(spec).slice(0, 2));
       }
       const maxPoints = 2;
       if (hit >= 2) return { status: true, points: 2, maxPoints };
