@@ -215,6 +215,14 @@ button,
     opacity: 1 !important;
     -webkit-text-fill-color: currentColor !important;
 }
+.task-text table,
+.task-text td,
+.task-text th,
+.task-text .ql-align-center,
+.task-text .ql-align-right,
+.task-text .ql-align-justify {
+    font-size: inherit;
+}
 .task-text span,
 .task-text p,
 .task-text font {
