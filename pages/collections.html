@@ -161,15 +161,11 @@
   body { background:#fff !important; }
   .tasks-container { max-width:none; padding:0; margin:0; }
   #printArea { display:block !important; }
-  .print-title { text-align:center; font-size:14pt; font-weight:700; margin:0 0 10pt; }
-  .print-task { break-inside:avoid; page-break-inside:avoid; margin:0 0 12pt; }
-  .print-task-label { font-size:10.5pt; margin:0 0 4pt; }
-  #printArea .task-text { font-size:9.5pt; line-height:1.35; }
-  #printArea .task-text td, #printArea .task-text th { font-size:9pt; padding:2px 6px; }
-  #printArea .task-text pre, #printArea .task-text code { font-size:8.5pt; }
+  .print-title { text-align:center; font-weight:700; margin:0 0 10pt; }
+  .print-answers-title { text-align:center; font-weight:700; margin:0 0 12pt; }
+  .print-task { margin:0 0 12pt; }
   #printArea .task-file-img img { max-height:200px; }
   .print-answers-page { page-break-before:always; break-before:page; padding-top:8pt; }
-  .print-answers-title { text-align:center; font-size:13pt; font-weight:700; margin:0 0 12pt; }
   .print-answers-table { width:50%; margin:0 auto; border-collapse:collapse; font-size:9.5pt; }
   .print-answers-table th, .print-answers-table td { border:1px solid #333; padding:6px 10px; }
   .print-answers-table th { background:#f3f4f6; font-weight:700; }
@@ -543,9 +539,9 @@ window.MathJax = {
   btnCreate.addEventListener('click', () => showForm(null));
 
   /* ---------- печать ---------- */
-  function printCollection(col) {
+  function printCollection(col, opts) {
     const nums = col.numbers || [];
-    let html = '<div class="print-title">' + escapeHtml(col.name || 'Подборка') + '</div>';
+    let html = '<div class="print-title">' + escapeHtml(col.name || 'Подборка') + '</div><div class="print-tasks">';
     let rows = '';
     nums.forEach((n, idx) => {
       const task = tasks.find(t => String(t.seq) === String(n).trim());
@@ -560,16 +556,23 @@ window.MathJax = {
       const ans = correctText(getSpec(task)).split('\n').map(x => x.trim()).filter(Boolean).join(' / ');
       rows += '<tr><td>' + (idx + 1) + '</td><td>' + escapeHtml(ans || '—') + '</td></tr>';
     });
-    html += '<section class="print-answers-page"><h2 class="print-answers-title">' + escapeHtml(col.name || 'Подборка') + '</h2>' +
+    html += '</div><section class="print-answers-page"><h2 class="print-answers-title">' + escapeHtml(col.name || 'Подборка') + '</h2>' +
       '<table class="print-answers-table"><thead><tr><th>№</th><th>Ответ</th></tr></thead><tbody>' + rows + '</tbody></table></section>';
     const area = document.getElementById('printArea');
     area.innerHTML = html;
-    const after = () => { area.innerHTML = ''; window.removeEventListener('afterprint', after); };
+    PrintOptions.begin(opts);
+    const after = () => {
+      area.innerHTML = '';
+      PrintOptions.end();
+      window.removeEventListener('afterprint', after);
+    };
     window.addEventListener('afterprint', after);
     const go = () => setTimeout(() => window.print(), 50);
     if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([area]).catch(() => {}).then(go);
     else go();
   }
+
+  function openPrintDialog(col) { PrintOptions.ask(opts => printCollection(col, opts)); }
 
   /* ---------- просмотр подборки ---------- */
   function renderCollection(col) {
@@ -579,7 +582,7 @@ window.MathJax = {
     backList.style.display = 'inline-flex';
     btnCreate.style.display = 'none';
     btnPrint.style.display = 'inline-flex';
-    btnPrint.onclick = () => printCollection(col);
+    btnPrint.onclick = () => openPrintDialog(col);
     content.innerHTML = '<div class="col-title">' + escapeHtml(col.name || 'Подборка') + '</div><div class="slider-row"><button type="button" class="slot-nav" id="slotPrev" aria-label="Предыдущее">‹</button><div class="slot-track" id="slotTrack"></div><button type="button" class="slot-nav" id="slotNext" aria-label="Следующее">›</button></div><div class="tasks-list" id="colTasks"></div>';
     const list = document.getElementById('colTasks');
     const nums = col.numbers || [];
@@ -660,6 +663,7 @@ window.MathJax = {
   load();
 })();
 </script>
+<script src="../js/print-options.js"></script>
 <script src="../js/scroll-top.js"></script>
 </body>
 </html>

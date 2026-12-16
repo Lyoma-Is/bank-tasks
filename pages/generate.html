@@ -836,18 +836,24 @@ window.MathJax = {
   }
 
   function printAllTasks() {
-    saveCurrentAnswerInputs();
-    const box = document.getElementById('variantList');
     if (!currentVariant.length) {
       window.print();
       return;
     }
-    const html = currentVariant.map((t, i) => buildCardHtml(t, i, true)).join('') +
+    PrintOptions.ask(runPrint);
+  }
+
+  function runPrint(opts) {
+    saveCurrentAnswerInputs();
+    const box = document.getElementById('variantList');
+    const html = '<div class="print-tasks">' + currentVariant.map((t, i) => buildCardHtml(t, i, true)).join('') + '</div>' +
       buildAnswersPrintPage();
     box.innerHTML = html;
     document.body.classList.add('print-mode');
+    PrintOptions.begin(opts);
     const after = () => {
       document.body.classList.remove('print-mode');
+      PrintOptions.end();
       showCurrentTask();
       window.removeEventListener('afterprint', after);
     };
@@ -1935,6 +1941,7 @@ window.MathJax = {
 
 })();
 </script>
+<script src="../js/print-options.js"></script>
 <script src="../js/scroll-top.js"></script>
 </body>
 </html>

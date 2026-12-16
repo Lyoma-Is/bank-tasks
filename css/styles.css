@@ -205,7 +205,29 @@ button,
 .task-text {
     font-size: 15px;
     line-height: 1.5;
-    color: #374151;
+    color: #1f2937;
+}
+
+/* Единый цвет и начертание текста заданий: убираем inline-цвета, прозрачность
+   и «лёгкий» вес, которые приезжают при вставке текста из Word/сайтов */
+.task-text *:not(a):not(pre):not(pre *):not(code):not(img) {
+    color: inherit !important;
+    opacity: 1 !important;
+    -webkit-text-fill-color: currentColor !important;
+}
+.task-text span,
+.task-text p,
+.task-text font {
+    font-weight: inherit !important;
+    font-family: inherit !important;
+}
+.solution-body *:not(a):not(pre):not(pre *):not(code):not(img) {
+    color: inherit !important;
+    opacity: 1 !important;
+}
+.solution-body span, .solution-body p, .solution-body font {
+    font-weight: inherit !important;
+    font-family: inherit !important;
 }
 
 .no-results {
