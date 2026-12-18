@@ -1,4 +1,99 @@
 
+/* ===== Вставка изображения: файл или буфер обмена ===== */
+(function(){
+  function blobToDataUrl(blob){
+    return new Promise(function(res, rej){
+      var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; r.readAsDataURL(blob);
+    });
+  }
+  function ensureCss(){
+    if(document.getElementById('imgInsCss')) return;
+    var st=document.createElement('style'); st.id='imgInsCss';
+    st.textContent=
+      '.imgins-back{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}'+
+      '.imgins-box{background:#fff;border-radius:12px;padding:20px 22px;width:100%;max-width:400px;font-family:inherit}'+
+      '.imgins-box h3{margin:0 0 14px;font-size:1.1rem;text-align:center}'+
+      '.imgins-btn{display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:10px;border:1px solid #d1d5db;border-radius:10px;background:#f9fafb;cursor:pointer;font:inherit;color:#111827}'+
+      '.imgins-btn:hover{border-color:#2563eb;background:#eff6ff}'+
+      '.imgins-btn b{display:block;font-size:15px}.imgins-btn span{font-size:12px;color:#6b7280}'+
+      '.imgins-msg{font-size:13px;color:#6b7280;margin:4px 0 10px;text-align:center;min-height:18px}'+
+      '.imgins-msg.err{color:#b91c1c}'+
+      '.imgins-cancel{display:block;margin:0 auto;background:none;border:none;color:#6b7280;cursor:pointer;font:inherit}';
+    document.head.appendChild(st);
+  }
+  function insertImage(q, url){
+    var sel=q.getSelection(true); var idx=sel?sel.index:q.getLength();
+    q.insertEmbed(idx,'image',url,'user');
+    q.setSelection(idx+1,0,'silent');
+  }
+  function pickImageBlob(clipboardItems){
+    for(var i=0;i<clipboardItems.length;i++){
+      var types=clipboardItems[i].types||[];
+      for(var j=0;j<types.length;j++){
+        if(String(types[j]).indexOf('image/')===0) return clipboardItems[i].getType(types[j]);
+      }
+    }
+    return null;
+  }
+  function openDialog(q){
+    ensureCss();
+    var back=document.createElement('div'); back.className='imgins-back';
+    back.innerHTML=
+      '<div class="imgins-box" role="dialog" aria-label="Вставить изображение">'+
+        '<h3>Вставить изображение</h3>'+
+        '<button type="button" class="imgins-btn" data-file><b>Выбрать файл</b><span>Картинка с компьютера</span></button>'+
+        '<button type="button" class="imgins-btn" data-clip><b>Из буфера обмена</b><span>Скриншот или скопированная картинка (можно и просто нажать Ctrl+V)</span></button>'+
+        '<div class="imgins-msg" data-msg></div>'+
+        '<button type="button" class="imgins-cancel" data-cancel>Отмена</button>'+
+      '</div>';
+    document.body.appendChild(back);
+    var msg=back.querySelector('[data-msg]');
+    function say(t,err){ msg.textContent=t||''; msg.className='imgins-msg'+(err?' err':''); }
+    function close(){ document.removeEventListener('paste',onPaste,true); document.removeEventListener('keydown',onKey); if(back.parentNode) back.parentNode.removeChild(back); }
+    function onKey(e){ if(e.key==='Escape') close(); }
+    function done(blob){
+      blobToDataUrl(blob).then(function(u){ close(); insertImage(q,u); }).catch(function(){ say('Не удалось прочитать изображение',true); });
+    }
+    function onPaste(e){
+      var files=(e.clipboardData&&e.clipboardData.files)||[];
+      for(var i=0;i<files.length;i++){ if(/^image\//.test(files[i].type)){ e.preventDefault(); e.stopPropagation(); done(files[i]); return; } }
+      say('В буфере обмена нет изображения',true);
+    }
+    document.addEventListener('paste',onPaste,true);
+    document.addEventListener('keydown',onKey);
+    back.addEventListener('click',function(e){ if(e.target===back) close(); });
+    back.querySelector('[data-cancel]').onclick=close;
+    back.querySelector('[data-file]').onclick=function(){
+      var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+      inp.onchange=function(){ if(inp.files&&inp.files[0]) done(inp.files[0]); };
+      inp.click();
+    };
+    back.querySelector('[data-clip]').onclick=function(){
+      if(!navigator.clipboard||!navigator.clipboard.read){ say('Браузер не даёт доступ к буферу — нажмите Ctrl+V',true); return; }
+      navigator.clipboard.read().then(function(items){
+        var p=pickImageBlob(items);
+        if(!p){ say('В буфере обмена нет изображения',true); return; }
+        p.then(done);
+      }).catch(function(){ say('Нет доступа к буферу — нажмите Ctrl+V',true); });
+    };
+  }
+  window.__setupImageInsert=function(q){
+    try{
+      var tb=q.getModule('toolbar');
+      if(tb&&tb.addHandler) tb.addHandler('image',function(){ openDialog(q); });
+    }catch(e){ console.warn('image handler',e); }
+    // Ctrl+V со скриншотом прямо в редакторе
+    q.root.addEventListener('paste',function(e){
+      var cd=e.clipboardData; if(!cd||!cd.files||!cd.files.length) return;
+      var f=null; for(var i=0;i<cd.files.length;i++){ if(/^image\//.test(cd.files[i].type)){ f=cd.files[i]; break; } }
+      if(!f) return;
+      if((cd.getData('text/plain')||'').trim()) return; // текст с картинками из Word — как раньше
+      e.preventDefault(); e.stopPropagation();
+      blobToDataUrl(f).then(function(u){ insertImage(q,u); });
+    },true);
+  };
+})();
+
 (function(){
   let quill = null;
   let quillSolution = null;
@@ -1030,6 +1125,7 @@
         lastFocusedTableCell = null;
       });
       try { enableImageResize(quill); } catch(e){ console.warn('img resize', e); }
+      try { window.__setupImageInsert && window.__setupImageInsert(quill); } catch(e){}
     }
 
     let bar=null;
@@ -1103,6 +1199,7 @@
           }
         });
         try { enableImageResize(quillSolution); } catch(e){ console.warn('img resize sol', e); }
+        try { window.__setupImageInsert && window.__setupImageInsert(quillSolution); } catch(e){}
       } catch(e){ console.error('solution Quill', e); }
     }
   }
@@ -1504,3 +1601,58 @@
   if(editCode) loadTaskForEdit(editCode);
 })();
 
+/* ===== Выбор цвета таблицы: готовые цвета + свой цвет ===== */
+(function(){
+  var FILL=['#DBEAFE','#DCFCE7','#FEF9C3','#FDE68A','#FED7AA','#FECACA','#FBCFE8','#E9D5FF','#E5E7EB','#FFFFFF'];
+  var BORDER=['#000000','#374151','#6B7280','#2563EB','#DC2626','#16A34A','#D97706','#7C3AED'];
+  var KEY='tbl_custom_colors';
+  function loadCustom(){ try{ var a=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(a)?a.filter(function(c){return /^#[0-9a-f]{6}$/i.test(c);}):[]; }catch(e){ return []; } }
+  function saveCustom(a){ try{ localStorage.setItem(KEY, JSON.stringify(a.slice(0,10))); }catch(e){} }
+  function norm(c){ return String(c||'').toUpperCase(); }
+
+  function init(){
+    var inputs=document.querySelectorAll('input.pal-src');
+    if(!inputs.length) return;
+    var widgets=[];
+
+    function renderAll(){ widgets.forEach(function(w){ w(); }); }
+
+    inputs.forEach(function(inp){
+      var base=(inp.getAttribute('data-palette')==='border')?BORDER:FILL;
+      var wrap=document.createElement('div'); wrap.className='pal';
+      inp.parentNode.insertBefore(wrap, inp.nextSibling);
+      var onBox=null;
+      var m=inp.id.match(/^(tblColor(?:Row|Col|Diag))$/); if(m) onBox=document.getElementById(m[1]+'On');
+
+      function render(){
+        wrap.innerHTML='';
+        var custom=loadCustom().filter(function(c){ return base.map(norm).indexOf(norm(c))<0; });
+        var cur=norm(inp.value);
+        base.concat(custom).forEach(function(c){
+          var b=document.createElement('button'); b.type='button'; b.className='pal-sw'+(norm(c)===cur?' on':'');
+          b.style.background=c; b.title=c; b.setAttribute('data-c',c);
+          wrap.appendChild(b);
+        });
+        var add=document.createElement('button'); add.type='button'; add.className='pal-sw pal-add'; add.title='Свой цвет'; add.textContent='+'; add.setAttribute('data-add','1');
+        wrap.appendChild(add);
+      }
+      wrap.addEventListener('click', function(e){
+        var b=e.target.closest('.pal-sw'); if(!b) return;
+        if(b.getAttribute('data-add')){ try{ inp.showPicker ? inp.showPicker() : inp.click(); }catch(err){ inp.click(); } return; }
+        inp.value=b.getAttribute('data-c'); if(onBox) onBox.checked=true; render();
+      });
+      // выбор своего цвета в системном окне → добавляется в палитру и запоминается
+      inp.addEventListener('change', function(){
+        var c=norm(inp.value);
+        if(base.map(norm).indexOf(c)<0){
+          var list=loadCustom().filter(function(x){ return norm(x)!==c; });
+          list.unshift(c); saveCustom(list);
+        }
+        if(onBox) onBox.checked=true;
+        renderAll();
+      });
+      widgets.push(render); render();
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

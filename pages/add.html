@@ -136,11 +136,22 @@
 .modal{background:#fff;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.15);padding:22px 24px;width:100%;max-width:400px}
 .modal h3{margin:0 0 14px;font-size:1.1rem}
 .modal .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
-.modal .row-fields{display:flex;gap:12px}
+.modal .row-fields{display:flex;gap:12px;flex-wrap:wrap}
 .modal .row-fields label{flex:1}
 .modal input[type=number],.modal input[type=color]{font-size:.98rem;border:1px solid #d1d5db;border-radius:6px;padding:8px;width:100%;outline:none}
 .modal .check-row{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:.9rem;font-weight:500}
 .modal .lbl{display:block;font-size:.82rem;color:#6b7280;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.color-rows{display:flex;flex-direction:column;gap:10px}
+.color-head{display:flex;align-items:center;justify-content:space-between}
+.color-head .lbl{margin-bottom:0}
+.color-head .check-row{margin-top:0}
+.pal-src{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;opacity:0;pointer-events:none}
+.pal{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pal-sw{width:26px;height:26px;border-radius:6px;border:1px solid #d1d5db;cursor:pointer;padding:0;position:relative}
+.pal-sw:hover{transform:scale(1.1)}
+.pal-sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
+.pal-add{background:conic-gradient(#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f472b6,#f87171);color:#fff;font-weight:700;font-size:16px;line-height:24px;text-shadow:0 0 3px rgba(0,0,0,.6)}
+.pal-hex{font-size:12px;color:#6b7280;margin-top:4px}
 .align-options{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .align-options label{display:flex;align-items:center;gap:4px;font-weight:500;font-size:13px;cursor:pointer;padding:6px 10px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb}
 .align-options input{width:auto;margin:0}
@@ -424,13 +435,10 @@ window.MathJax = {
 <label><span class="lbl">Строки</span><input type="number" id="modalRows" min="1" max="20" value="3"></label>
 <label><span class="lbl">Столбцы</span><input type="number" id="modalCols" min="1" max="12" value="3"></label>
 </div>
-<div class="row-fields" style="margin-top:12px">
-<label><span class="lbl">1-я строка</span><input type="color" id="tblColorRow" value="#DBEAFE">
-<label class="check-row"><input type="checkbox" id="tblColorRowOn" checked> вкл.</label></label>
-<label><span class="lbl">1-й столбец</span><input type="color" id="tblColorCol" value="#DBEAFE">
-<label class="check-row"><input type="checkbox" id="tblColorColOn"> вкл.</label></label>
-<label><span class="lbl">Диагональ</span><input type="color" id="tblColorDiag" value="#FDE68A">
-<label class="check-row"><input type="checkbox" id="tblColorDiagOn"> вкл.</label></label>
+<div class="color-rows" style="margin-top:12px">
+<div class="color-field"><div class="color-head"><span class="lbl">1-я строка</span><label class="check-row"><input type="checkbox" id="tblColorRowOn" checked> вкл.</label></div><input type="color" id="tblColorRow" value="#DBEAFE" data-palette="fill" class="pal-src"></div>
+<div class="color-field"><div class="color-head"><span class="lbl">1-й столбец</span><label class="check-row"><input type="checkbox" id="tblColorColOn"> вкл.</label></div><input type="color" id="tblColorCol" value="#DBEAFE" data-palette="fill" class="pal-src"></div>
+<div class="color-field"><div class="color-head"><span class="lbl">Диагональ</span><label class="check-row"><input type="checkbox" id="tblColorDiagOn"> вкл.</label></div><input type="color" id="tblColorDiag" value="#FDE68A" data-palette="fill" class="pal-src"></div>
 </div>
 <div class="form-group" style="margin-top:14px" id="borderBlock">
 <span class="lbl">Границы ячеек</span>
@@ -450,7 +458,7 @@ window.MathJax = {
 <option value="dotted">Точки</option>
 <option value="double">Двойная</option>
 </select></label>
-<label><span class="lbl">Цвет</span><input type="color" id="tblBorderColor" value="#000000"></label>
+<div class="color-field" style="flex:1 1 100%"><span class="lbl">Цвет</span><input type="color" id="tblBorderColor" value="#000000" data-palette="border" class="pal-src"></div>
 </div></div>
 <div class="form-group" style="margin-top:14px" id="alignBlock">
 <span class="lbl">Выравнивание</span>

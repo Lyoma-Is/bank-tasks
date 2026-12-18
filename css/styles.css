@@ -706,3 +706,21 @@ button,
 .task-text .ql-table-del {
   display: none !important;
 }
+
+/* Отступы из редактора Quill (в банке, генерации, подборках, печати) */
+.task-text .ql-indent-1, .solution-body .ql-indent-1 { padding-left: 3em; }
+.task-text .ql-indent-2, .solution-body .ql-indent-2 { padding-left: 6em; }
+.task-text .ql-indent-3, .solution-body .ql-indent-3 { padding-left: 9em; }
+.task-text .ql-indent-4, .solution-body .ql-indent-4 { padding-left: 12em; }
+.task-text .ql-indent-5, .solution-body .ql-indent-5 { padding-left: 15em; }
+.task-text .ql-indent-6, .solution-body .ql-indent-6 { padding-left: 18em; }
+.task-text .ql-indent-7, .solution-body .ql-indent-7 { padding-left: 21em; }
+.task-text .ql-indent-8, .solution-body .ql-indent-8 { padding-left: 24em; }
+.task-text li.ql-indent-1, .solution-body li.ql-indent-1 { padding-left: 0; margin-left: 3em; }
+.task-text li.ql-indent-2, .solution-body li.ql-indent-2 { padding-left: 0; margin-left: 6em; }
+.task-text li.ql-indent-3, .solution-body li.ql-indent-3 { padding-left: 0; margin-left: 9em; }
+.task-text li.ql-indent-4, .solution-body li.ql-indent-4 { padding-left: 0; margin-left: 12em; }
+.task-text li.ql-indent-5, .solution-body li.ql-indent-5 { padding-left: 0; margin-left: 15em; }
+.task-text li.ql-indent-6, .solution-body li.ql-indent-6 { padding-left: 0; margin-left: 18em; }
+.task-text li.ql-indent-7, .solution-body li.ql-indent-7 { padding-left: 0; margin-left: 21em; }
+.task-text li.ql-indent-8, .solution-body li.ql-indent-8 { padding-left: 0; margin-left: 24em; }
